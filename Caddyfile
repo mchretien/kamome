@@ -1,7 +1,9 @@
 # Used only with `docker compose --profile public up -d`.
 # Caddy obtains and renews Let's Encrypt certificates automatically.
 {
-	email {$ACME_EMAIL}
+	# "email you@example.org" when ACME_EMAIL is set in .env, otherwise nothing:
+	# the address is optional and only used for certificate expiry notices.
+	{$ACME_EMAIL_OPTION}
 }
 
 {$DOMAIN} {

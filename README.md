@@ -192,6 +192,7 @@ By default the interface only listens on `127.0.0.1:8080`: it is only reachable 
    DOMAIN=manga.example.org
    ACME_EMAIL=you@example.org
    ```
+   `ACME_EMAIL` is optional: Let's Encrypt only uses it to warn you if a certificate is about to expire.
 3. Start with the `public` profile:
    ```bash
    docker compose --profile public up -d

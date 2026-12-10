@@ -125,7 +125,9 @@ services:
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:-}
-      ACME_EMAIL: ${ACME_EMAIL:-}
+      # Caddy rejects an empty "email" option, so the whole line is only
+      # emitted when ACME_EMAIL is set (it is optional).
+      ACME_EMAIL_OPTION: ${ACME_EMAIL:+email ${ACME_EMAIL}}
     ports:
       - "80:80"
       - "443:443"
