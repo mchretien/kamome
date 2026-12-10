@@ -4,6 +4,9 @@ MangaDex's ``aggregate`` gives the volume structure; Suwayomi gives the
 chapters actually available from the source. They are matched on the
 chapter *number* (never the name). Anything that cannot be matched with
 certainty goes to the "loose" group ("Hors tome"): no mapping is invented.
+
+The owner can also define a volume by hand ("volume 39 = chapters 401-410"),
+for when MangaDex lags behind: those ranges win over MangaDex.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ import re
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
@@ -83,6 +86,7 @@ class VolumeMap:
     unvolumed: frozenset[Decimal] = frozenset()
     unnumbered_per_volume: Mapping[Decimal, int] = field(default_factory=dict)
     reliable: bool = True
+    manual: frozenset[Decimal] = frozenset()  # volumes defined by the owner
 
 
 def _vote(votes: Mapping[Decimal, int]) -> Decimal | None:
@@ -217,6 +221,73 @@ def merge_volume_maps(maps: Sequence[VolumeMap]) -> VolumeMap:
     return _assemble(mapping, ambiguous, unvolumed, unnumbered)
 
 
+# ---------------------------------------------------------------- manual volumes
+MAX_RANGE_SPAN = 1000  # chapters; guards against typos like 401-41000
+
+
+@dataclass(frozen=True, slots=True)
+class VolumeRange:
+    """A volume defined by hand: chapters ``first`` to ``last``, both included."""
+
+    volume: Decimal
+    first: Decimal
+    last: Decimal
+
+    def __contains__(self, chapter: object) -> bool:
+        return isinstance(chapter, Decimal) and self.first <= chapter <= self.last
+
+
+def range_problem(new: VolumeRange, existing: Iterable[VolumeRange]) -> str | None:
+    """Why ``new`` cannot be saved next to ``existing`` (same volume = replaced)."""
+    if new.first > new.last:
+        return "order"
+    if new.last - new.first > MAX_RANGE_SPAN:
+        return "too_long"
+    for other in existing:
+        if other.volume != new.volume and new.first <= other.last and other.first <= new.last:
+            return "overlap"
+    return None
+
+
+def apply_overrides(
+    vmap: VolumeMap | None,
+    ranges: Sequence[VolumeRange],
+    source_numbers: Iterable[Decimal] = (),
+) -> VolumeMap | None:
+    """Put the owner's ranges on top of the MangaDex map.
+
+    A manual volume holds exactly its range: every whole number in it, plus
+    the decimal chapters (5.5) that MangaDex or the source know in it.
+    Chapters MangaDex puts in a redefined volume but outside its range become
+    ambiguous. Works without MangaDex too (no link, numbers reset, outage).
+    """
+    if not ranges:
+        return vmap
+    base = vmap if vmap is not None and vmap.reliable else VolumeMap({}, {})
+    manual = frozenset(r.volume for r in ranges)
+
+    def claimed(chapter: Decimal) -> bool:
+        return any(chapter in r for r in ranges)
+
+    known = set(base.chapter_to_volume) | base.ambiguous | base.unvolumed | set(source_numbers)
+    mapping: dict[Decimal, Decimal] = {}
+    ambiguous = {ch for ch in base.ambiguous if not claimed(ch)}
+    for chapter, volume in base.chapter_to_volume.items():
+        if claimed(chapter):
+            continue
+        if volume in manual:
+            ambiguous.add(chapter)
+        else:
+            mapping[chapter] = volume
+    for r in ranges:
+        whole = {Decimal(n) for n in range(math.ceil(r.first), math.floor(r.last) + 1)}
+        for chapter in whole | {n for n in known if n in r}:
+            mapping[chapter] = r.volume
+    unvolumed = {ch for ch in base.unvolumed if not claimed(ch)}
+    unnumbered = {v: n for v, n in base.unnumbered_per_volume.items() if v not in manual}
+    return replace(_assemble(mapping, ambiguous, unvolumed, unnumbered), manual=manual)
+
+
 _LANG_ALIASES = {"es-419": "es-la", "pt-br": "pt-br", "zh-hans": "zh", "zh-hant": "zh-hk"}
 
 
@@ -280,6 +351,7 @@ class VolumeGroup:
     unsure: tuple[tuple[Decimal, Decimal], ...] = ()
     # The source offers the whole volume as one item ("Volume 5").
     packaged: ChapterEntry | None = None
+    manual: bool = False  # defined by the owner, not by MangaDex
 
     @property
     def items(self) -> tuple[ChapterEntry, ...]:
@@ -421,6 +493,7 @@ def group_by_volume(chapters: Iterable[SourceChapter], vmap: VolumeMap | None) -
                 unnumbered_extras=vmap.unnumbered_per_volume.get(number, 0),
                 unsure=() if whole else tuple(unsure.get(number, ())),
                 packaged=whole,
+                manual=number in vmap.manual,
             )
         )
     return MangaVolumes(volumes=tuple(volumes), loose=tuple(loose_list), mapped=True)

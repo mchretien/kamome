@@ -11,7 +11,9 @@ from kamome.domain.volumes import (
     Aggregate,
     LooseReason,
     SourceChapter,
+    VolumeRange,
     VolumeStatus,
+    apply_overrides,
     build_volume_map,
     canonical,
     group_by_volume,
@@ -19,6 +21,7 @@ from kamome.domain.volumes import (
     mapping_languages,
     merge_volume_maps,
     parse_number,
+    range_problem,
     select,
     source_number,
 )
@@ -308,3 +311,85 @@ def test_whole_volume_items_become_complete_volumes() -> None:
     unlinked = group_by_volume(items, None)
     assert [v.number for v in unlinked.volumes] == [D(1), D(2)]
     assert not unlinked.mapped
+
+
+# ---------------------------------------------------------------- manual volumes
+# MangaDex lags behind: chapters 9-14 exist but only 11 has a volume (4).
+LAGGING = Aggregate(
+    volumes={
+        "1": ["1", "2", "3", "4"],
+        "2": ["5", "6", "7", "8"],
+        "4": ["11"],
+        "none": ["9", "10", "11", "12", "12.5", "13", "14"],
+    }
+)
+
+
+def test_lagging_mangadex_leaves_chapters_loose() -> None:
+    vmap = build_volume_map(LAGGING, vote=True)
+    grouped = group_by_volume([ch(i, i) for i in range(1, 15)], vmap)
+    assert grouped.volume(D(3)) is None
+    assert {lc.entry.number for lc in grouped.loose} == {D(n) for n in (9, 10, 12, 13, 14)}
+
+
+def test_manual_ranges_win_over_mangadex() -> None:
+    vmap = build_volume_map(LAGGING, vote=True)
+    ranges = [VolumeRange(D(3), D(9), D(11)), VolumeRange(D(4), D(12), D(14))]
+    source = [ch(i, i) for i in range(1, 15)] + [ch(99, 12.5)]
+    fixed = apply_overrides(vmap, ranges, [D("12.5")])
+    assert fixed is not None and fixed.manual == {D(3), D(4)}
+    grouped = group_by_volume(source, fixed)
+    v3, v4 = grouped.volume(D(3)), grouped.volume(D(4))
+    assert v3 is not None and v4 is not None
+    assert [e.number for e in v3.chapters] == [D(9), D(10), D(11)]  # 11 moved from 4 to 3
+    assert [e.number for e in v4.chapters] == [D(12), D("12.5"), D(13), D(14)]
+    assert v3.manual and v4.manual and v3.status is VolumeStatus.COMPLETE
+    v1 = grouped.volume(D(1))
+    assert v1 is not None and not v1.manual  # MangaDex volumes untouched
+    assert not grouped.loose
+
+
+def test_manual_range_reports_missing_chapters() -> None:
+    fixed = apply_overrides(None, [VolumeRange(D(1), D(1), D(4))])
+    grouped = group_by_volume([ch(1, 1), ch(2, 2), ch(4, 4), ch(5, 5)], fixed)
+    v1 = grouped.volume(D(1))
+    assert v1 is not None and v1.missing == (D(3),)
+    assert v1.status is VolumeStatus.INCOMPLETE
+    assert grouped.mapped  # works without any MangaDex link
+    assert [(lc.entry.number, lc.reason) for lc in grouped.loose] == [(D(5), LooseReason.UNKNOWN)]
+
+
+def test_redefined_volume_drops_mangadex_chapters_outside_its_range() -> None:
+    vmap = build_volume_map(AGG)  # volume 2 = 4, 5, 5.5, 6 on MangaDex
+    fixed = apply_overrides(vmap, [VolumeRange(D(2), D(4), D(5))])
+    assert fixed is not None
+    assert fixed.volume_chapters[D(2)] == {D(4), D(5)}
+    assert {D("5.5"), D(6)} <= fixed.ambiguous
+
+
+def test_manual_ranges_replace_an_unreliable_map() -> None:
+    reset = build_volume_map(Aggregate(volumes={"1": ["1", "2"]}, chapter_numbers_reset=True))
+    assert not reset.reliable
+    fixed = apply_overrides(reset, [VolumeRange(D(1), D(1), D(2))])
+    assert fixed is not None and fixed.reliable
+    assert fixed.chapter_to_volume == {D(1): D(1), D(2): D(1)}
+
+
+def test_no_manual_range_keeps_the_map() -> None:
+    vmap = build_volume_map(AGG)
+    assert apply_overrides(vmap, []) is vmap
+    assert apply_overrides(None, []) is None
+
+
+@pytest.mark.parametrize(
+    ("new", "problem"),
+    [
+        (VolumeRange(D(3), D(10), D(9)), "order"),
+        (VolumeRange(D(3), D(1), D(5000)), "too_long"),
+        (VolumeRange(D(3), D(14), D(20)), "overlap"),
+        (VolumeRange(D(4), D(12), D(18)), None),  # same volume: replaced
+        (VolumeRange(D(3), D(15), D(15)), None),
+    ],
+)
+def test_range_problem(new: VolumeRange, problem: str | None) -> None:
+    assert range_problem(new, [VolumeRange(D(4), D(12), D(14))]) == problem

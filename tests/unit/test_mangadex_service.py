@@ -237,3 +237,50 @@ async def test_main_title_match_ranks_first(
     }
     ranked = await service.suggestions(db, "Sample Saga")
     assert [s.manga.id for s in ranked] == [MD_ID, MD_OTHER]
+
+
+async def test_manual_volumes_are_saved_validated_and_applied(
+    service: MangaDexService, gateway: FakeMangaDex, db: AsyncSession
+) -> None:
+    from tests.fakes import chapter
+
+    chapters = [chapter(i, float(i)) for i in range(1, 13)]
+    assert await service.set_override(db, 7, "4", "11", "12") is None
+    assert await service.set_override(db, 7, "4", "11", "13") is None  # replaced
+    assert await service.set_override(db, 7, "5", "13", "14") == "overrides.overlap"
+    assert await service.set_override(db, 7, "x", "1", "2") == "overrides.invalid"
+    assert await service.set_override(db, 7, "0", "1", "2") == "overrides.invalid"
+    assert await service.set_override(db, 7, "6", "20", "19") == "overrides.order"
+    assert await service.set_override(db, 7, "5", "14,5", "15") is None  # comma accepted
+
+    ranges = await service.overrides(db, 7)
+    assert [(r.volume, r.first, r.last) for r in ranges] == [
+        (Decimal(4), Decimal(11), Decimal(13)),
+        (Decimal(5), Decimal("14.5"), Decimal(15)),
+    ]
+    assert await service.overrides(db, 8) == []
+
+    # Without a MangaDex link, the manual volumes alone make a map.
+    lookup = await service.volume_lookup(db, 7, chapters=chapters)
+    assert lookup.link is None and lookup.vmap is not None
+    assert lookup.vmap.chapter_to_volume[Decimal(12)] == Decimal(4)
+    assert len(lookup.overrides) == 2
+
+    # With a link, they sit on top of MangaDex (chapter 10 has no volume there).
+    await service.link(db, 7, MD_ID)
+    lookup = await service.volume_lookup(db, 7, chapters=chapters)
+    assert lookup.vmap is not None
+    assert lookup.vmap.chapter_to_volume[Decimal(1)] == Decimal(1)
+    assert lookup.vmap.chapter_to_volume[Decimal(11)] == Decimal(4)
+    assert lookup.vmap.manual == {Decimal(4), Decimal(5)}
+
+    # MangaDex down: the manual volumes still apply.
+    gateway.down = True
+    await service.forget_aggregate(db, MD_ID)
+    lookup = await service.volume_lookup(db, 7, chapters=chapters)
+    assert lookup.error == "mangadex.unreachable"
+    assert lookup.vmap is not None and Decimal(12) in lookup.vmap.chapter_to_volume
+
+    await service.remove_override(db, 7, "4")
+    await service.remove_override(db, 7, "not a number")
+    assert [r.volume for r in await service.overrides(db, 7)] == [Decimal(5)]

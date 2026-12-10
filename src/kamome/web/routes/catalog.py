@@ -125,6 +125,7 @@ async def manga_page(
     q: str = Query("", max_length=QUERY_MAX),
     md_error: str = Query("", max_length=60),
     sub_error: str = Query("", max_length=60),
+    ov_error: str = Query("", max_length=60),
 ) -> HTMLResponse:
     try:
         loaded = await container.catalog.load_manga(manga_id)
@@ -134,7 +135,9 @@ async def manga_page(
         db, manga_id, loaded.manga.title, loaded.manga.thumbnail_url or ""
     )
     source_lang = loaded.manga.source.lang if loaded.manga.source else None
-    lookup = await container.mangadex.volume_lookup(db, manga_id, source_lang)
+    lookup = await container.mangadex.volume_lookup(
+        db, manga_id, source_lang, loaded.manga.chapters
+    )
     volumes = group_by_volume(loaded.manga.chapters, lookup.vmap)
     parsed = parse_query(q)
     selection = select(volumes, parsed) if parsed.kind else None
@@ -154,6 +157,7 @@ async def manga_page(
             "md_error": md_error if re.fullmatch(r"mangadex\.[a-z_]+", md_error) else None,
             "subscription": await container.subscriptions.get(db, manga_id),
             "sub_error": sub_error if re.fullmatch(r"[a-z]+\.[a-z_]+", sub_error) else None,
+            "ov_error": ov_error if re.fullmatch(r"overrides\.[a-z_]+", ov_error) else None,
         },
     )
 
@@ -229,3 +233,33 @@ async def mangadex_refresh(
     if link is not None:
         await container.mangadex.forget_aggregate(db, link.mangadex_id)
     return RedirectResponse(manga_url(manga_id, str(form.get("q") or "")[:QUERY_MAX]), 303)
+
+
+# ------------------------------------------------------------------ manual volumes
+MANUAL_ANCHOR = "#manual-volumes"
+
+
+@router.post("/manga/{manga_id}/volumes/manual")
+async def manual_volume_save(
+    request: Request, manga_id: int, container: ContainerDep, db: SessionDep, _auth: OwnerDep
+) -> RedirectResponse:
+    """Define a volume by hand (same volume number: replaces the previous range)."""
+    form = await request.form()
+    q = str(form.get("q") or "")[:QUERY_MAX]
+    fields = [str(form.get(name) or "")[:20] for name in ("volume", "first", "last")]
+    error = await container.mangadex.set_override(db, manga_id, *fields)
+    target = manga_url(manga_id, q)
+    if error:
+        sep = "&" if "?" in target else "?"
+        target = f"{target}{sep}ov_error={quote(error)}"
+    return RedirectResponse(target + MANUAL_ANCHOR, status_code=303)
+
+
+@router.post("/manga/{manga_id}/volumes/manual/remove")
+async def manual_volume_remove(
+    request: Request, manga_id: int, container: ContainerDep, db: SessionDep, _auth: OwnerDep
+) -> RedirectResponse:
+    form = await request.form()
+    await container.mangadex.remove_override(db, manga_id, str(form.get("volume") or "")[:20])
+    target = manga_url(manga_id, str(form.get("q") or "")[:QUERY_MAX])
+    return RedirectResponse(target + MANUAL_ANCHOR, status_code=303)

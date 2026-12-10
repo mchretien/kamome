@@ -68,7 +68,7 @@ async def prepare(
         # Suwayomi neither downloads nor serves CBZ files for its local source.
         return RedirectResponse(manga_url(manga_id, q), status_code=303)
     source_lang = manga.source.lang if manga.source else None
-    lookup = await container.mangadex.volume_lookup(db, manga_id, source_lang)
+    lookup = await container.mangadex.volume_lookup(db, manga_id, source_lang, manga.chapters)
     volumes = group_by_volume(manga.chapters, lookup.vmap)
 
     typed = parse_ranges(str(form.get("volume_range") or ""))

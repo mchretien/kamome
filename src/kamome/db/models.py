@@ -175,6 +175,20 @@ class MangaLink(Base):
     linked_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
+class VolumeOverride(Base):
+    """A volume defined by the owner for one manga (chapters first..last, both
+    included), for when MangaDex has not placed them yet. Wins over MangaDex.
+    Numbers are stored as canonical decimal strings ("39", "400.5")."""
+
+    __tablename__ = "volume_overrides"
+
+    manga_id: Mapped[int] = mapped_column(Integer, primary_key=True)  # Suwayomi id
+    volume: Mapped[str] = mapped_column(String(20), primary_key=True)
+    first_chapter: Mapped[str] = mapped_column(String(20))
+    last_chapter: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
 class Job(Base):
     """A unit of work in the persistent queue (survives restarts).
 

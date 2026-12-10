@@ -32,3 +32,8 @@ and is tested on synthetic aggregates.
   possible later behind its own interface.
 - Depends on MangaDex data quality and availability; when it is down, chapters
   stay usable individually and volumes show as not mapped.
+- MangaDex often lags behind recent volumes (chapters uploaded before the
+  volume came out keep no volume number). The owner can then define a volume
+  by hand on the manga page ("volume 39 = chapters 401-410", table
+  `volume_overrides`). Those ranges win over MangaDex for that manga only and
+  also work without a MangaDex link; nothing is ever guessed on their behalf.
