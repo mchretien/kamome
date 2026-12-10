@@ -1,0 +1,25 @@
+{% if ext %}
+<li id="ext-{{ ext.pkg_name | replace('.', '-') }}" class="flex items-center gap-3 py-3">
+  <img src="/img/suwayomi?path={{ ext.icon_url | urlencode }}" alt="" width="36" height="36" loading="lazy"
+       class="size-9 shrink-0 rounded-xs bg-sunken">
+  <div class="min-w-0 flex-1">
+    <p class="truncate font-medium">{{ ext.name }}
+      <span class="badge badge-muted ml-1 uppercase">{{ ext.lang }}</span>
+      {% if ext.content_warning == 'NSFW' %}<span class="badge badge-err ml-1">18+</span>{% endif %}
+    </p>
+    <p class="truncate text-xs text-muted">v{{ ext.version }}{% if ext.obsolete %} · {{ t('sources.obsolete') }}{% endif %}</p>
+  </div>
+  {% set target = '#ext-' ~ (ext.pkg_name | replace('.', '-')) %}
+  {% if ext.installed %}
+    <span class="hidden text-xs text-ok sm:inline">{{ t('sources.installed') }}</span>
+    <button class="btn btn-ghost btn-sm" hx-post="/onboarding/sources/extensions/{{ ext.pkg_name }}/uninstall"
+            hx-target="{{ target }}" hx-swap="outerHTML" hx-confirm="{{ t('sources.uninstall_confirm', name=ext.name) }}"
+            hx-disabled-elt="this">{{ t('sources.uninstall') }}</button>
+  {% else %}
+    <button class="btn btn-primary btn-sm" hx-post="/onboarding/sources/extensions/{{ ext.pkg_name }}/install"
+            hx-target="{{ target }}" hx-swap="outerHTML" hx-disabled-elt="this">{{ t('sources.install') }}</button>
+  {% endif %}
+</li>
+{% else %}
+<li class="py-3 text-sm text-err">{{ t('error.' ~ (error or 'sources.bad_request')) }}</li>
+{% endif %}

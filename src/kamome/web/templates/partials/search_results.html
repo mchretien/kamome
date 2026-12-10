@@ -1,0 +1,23 @@
+{% from "_macros.html" import alert %}
+<div data-results="{{ 0 if error else (results | length) }}">
+{% if error %}
+  <p class="text-sm text-warn">{{ t('error.' ~ error) }}</p>
+{% elif not results %}
+  <p class="text-sm text-muted">{{ t('search.no_results') }}</p>
+{% else %}
+  <ul class="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 lg:grid-cols-6">
+    {% for m in results %}
+      <li>
+        <a href="{{ links[m.id] }}" class="group block">
+          <div class="cover w-full group-hover:outline-accent">
+            {% if m.thumbnail_url %}
+              <img src="/img/suwayomi?path={{ m.thumbnail_url | urlencode }}" alt="" loading="lazy" class="size-full object-cover">
+            {% endif %}
+          </div>
+          <p class="mt-2 line-clamp-2 text-sm leading-snug font-medium group-hover:text-accent">{{ m.title }}</p>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}
+</div>

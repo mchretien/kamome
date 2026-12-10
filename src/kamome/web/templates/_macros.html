@@ -1,0 +1,39 @@
+{% macro alert(kind, text) -%}
+  {% set styles = {
+    'error': 'border-err bg-err-soft text-err',
+    'ok': 'border-ok bg-ok-soft text-ok',
+    'warn': 'border-warn bg-warn-soft text-warn',
+  } %}
+  <div class="border-l-[3px] px-4 py-2.5 text-sm {{ styles[kind] }}" role="{{ 'alert' if kind == 'error' else 'status' }}">{{ text }}</div>
+{%- endmacro %}
+
+{% macro host_warning(t, url) -%}
+  {% if url %}
+    <div class="mb-6 border-l-[3px] border-warn bg-warn-soft px-4 py-2.5 text-sm text-warn" role="alert">
+      {{ t('auth.host_mismatch') }}
+      <a class="font-semibold underline" href="{{ url }}{{ request.url.path }}">{{ url }}</a>
+    </div>
+  {% endif %}
+{%- endmacro %}
+
+{% macro env_badge(t) -%}
+  <span class="badge badge-muted ml-2 font-normal">{{ t('settings.managed_by_env') }}</span>
+{%- endmacro %}
+
+{#- A form input bound to a setting. Disabled when the environment manages it;
+    secrets are never echoed back (empty input = keep the stored value). -#}
+{% macro field(t, name, key, values, label, type='text', form=None, errors={}, help=None, placeholder='', extra='') -%}
+  {% set r = values[key] %}
+  {% set current = form[name] if form and name in form and not r.secret else r.display %}
+  <div>
+    <label for="{{ name }}" class="label">{{ label }}{% if r.managed_by_env %}{{ env_badge(t) }}{% endif %}</label>
+    <input id="{{ name }}" name="{{ name }}" type="{{ type }}" class="input{% if errors.get(name) %} border-err{% endif %}"
+           value="{{ current }}"
+           placeholder="{{ t('settings.secret_placeholder') if r.secret and r.is_set else placeholder }}"
+           {% if r.managed_by_env %}disabled{% endif %}
+           {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
+           {{ extra | safe }}>
+    {% if errors.get(name) %}<p id="{{ name }}-error" class="mt-1 text-sm text-err">{{ t('error.' ~ errors[name]) }}</p>{% endif %}
+    {% if help %}<p class="mt-1 text-xs text-muted">{{ help }}</p>{% endif %}
+  </div>
+{%- endmacro %}

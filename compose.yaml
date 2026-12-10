@@ -1,0 +1,141 @@
+# kamome - `docker compose up -d`, then open http://localhost:8080
+#
+# Works without any .env file. Infrastructure overrides only (see .env.example):
+# TZ, APP_PORT, DOMAIN, ACME_EMAIL, PUBLIC_URL.
+# Public HTTPS mode: `docker compose --profile public up -d` (needs DOMAIN + ACME_EMAIL).
+
+name: kamome
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # One-shot: create ./data sub-folders owned by the unprivileged uid used by
+  # app and suwayomi (1000). Needed on Linux hosts where Docker would otherwise
+  # create bind-mount folders as root. Non-recursive, so it stays instant.
+  init:
+    image: busybox:1.37.0
+    command:
+      - sh
+      - -c
+      - >-
+        mkdir -p /data/app /data/suwayomi/downloads &&
+        chown 1000:1000 /data/app /data/suwayomi /data/suwayomi/downloads
+    volumes:
+      - ./data:/data
+    network_mode: none
+    restart: "no"
+    logging: *logging
+
+  app:
+    build:
+      context: .
+      target: runtime
+    image: kamome:local
+    init: true
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      KAMOME_SUWAYOMI_URL: http://suwayomi:4567
+      KAMOME_SUWAYOMI_DOWNLOADS: /suwayomi-downloads
+    ports:
+      # Loopback only. Public access goes through Caddy (profile "public")
+      # or your own reverse proxy (docs/nginx.example.conf).
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    volumes:
+      - ./data/app:/data
+      - ./data/suwayomi/downloads:/suwayomi-downloads:ro
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      suwayomi:
+        condition: service_healthy
+    mem_limit: 1536m
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  suwayomi:
+    image: ghcr.io/suwayomi/suwayomi-server:v2.4.2373-stable
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      BIND_IP: 0.0.0.0
+      BIND_PORT: "4567"
+      # The bundled web UI is never exposed; kamome is the only client.
+      WEB_UI_ENABLED: "false"
+      # Embedded Chromium (KCEF) is heavy; FlareSolverr covers protected sources.
+      KCEF_ENABLED: "false"
+      DOWNLOAD_AS_CBZ: "true"
+      FLARESOLVERR_URL: http://flaresolverr:8191
+      # Image defaults (memory trimming) + a heap cap to fit in mem_limit.
+      JDK_JAVA_OPTIONS: >-
+        -Xmx512m -XX:TrimNativeHeapInterval=60000 -XX:G1PeriodicGCInterval=300000
+        -XX:MaxHeapFreeRatio=30 -XX:MinHeapFreeRatio=10
+    volumes:
+      - ./data/suwayomi:/home/suwayomi/.local/share/Tachidesk
+    # No published port: reachable only by app, on the compose network.
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS -o /dev/null -H 'Content-Type: application/json'
+          -d '{"query":"{ __typename }"}' http://localhost:4567/api/graphql
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+      start_interval: 5s
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      LOG_LEVEL: info
+    # No published port: used by suwayomi only.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8191/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+      start_interval: 5s
+    mem_limit: 768m
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    profiles: ["public"]
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy/data:/data
+      - ./data/caddy/config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    mem_limit: 256m
+    logging: *logging

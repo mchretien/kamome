@@ -1,0 +1,21 @@
+{% from "_icons.html" import icon %}
+{% set chosen = selection and e.number is not none and e.number in selection.chapters %}
+<li class="flex items-center justify-between gap-3 py-2 {{ 'font-semibold text-accent' if chosen }}">
+  <span class="min-w-0 truncate">
+    <span class="font-medium">{{ t('volumes.chapter', n=e.number) if e.number is not none else e.label }}</span>
+    {% if e.number is not none and e.preferred.name %}<span class="ml-1 text-muted">· {{ e.preferred.name }}</span>{% endif %}
+  </span>
+  <span class="flex shrink-0 items-center gap-2 text-xs text-muted">
+    {% if reason is defined and reason and reason != 'not_linked' %}<span class="hidden sm:inline">{{ t('volumes.reason.' ~ reason) }}</span>{% endif %}
+    {% if e.variants|length > 1 %}<span class="hidden sm:inline" title="{{ e.variants|map(attribute='scanlator')|select|join(', ') }}">{{ t('volumes.variants', n=e.variants|length) }}</span>{% endif %}
+    {% if e.preferred.downloaded %}<span class="badge badge-ok">{{ t('volumes.downloaded') }}</span>{% endif %}
+    {% if e.number is not none and not local_source %}
+      <form method="post" action="/manga/{{ manga.id }}/prepare">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="q" value="{{ q }}">
+        <input type="hidden" name="chapter" value="{{ e.number }}">
+        <button class="btn btn-ghost btn-xs" aria-label="{{ t('actions.send_chapter_n', n=e.number) }}">{{ icon('send', 'size-3.5') }}<span class="hidden sm:inline">{{ t('actions.send') }}</span></button>
+      </form>
+    {% endif %}
+  </span>
+</li>

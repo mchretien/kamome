@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, env_badge with context %}
+{% block title %}{{ t('wizard.step.kindle') }} · kamome{% endblock %}
+{% block width %}max-w-3xl{% endblock %}
+{% block content %}
+{% include "onboarding/_steps.html" %}
+{% set kind_r = values['reader.kind'] %}
+{% set chosen = (form or {}).get('reader_kind') or kind_r.value %}
+<section>
+  <h1 class="page-title">{{ t('reader.title') }}</h1>
+  <p class="page-lead">{{ t('reader.lead') }}</p>
+
+  <form method="post" action="/onboarding/kindle" class="reader-form mt-6 space-y-6">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <fieldset>
+      <legend class="label">{{ t('reader.kind_label') }}{% if kind_r.managed_by_env %}{{ env_badge(t) }}{% endif %}</legend>
+      <div class="mt-1 grid gap-3 sm:grid-cols-2">
+        {% for kind in ('kindle', 'kobo') %}
+        <label class="flex cursor-pointer items-start gap-3 border border-line-strong p-3 has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+          <input type="radio" id="reader-{{ kind }}" name="reader_kind" value="{{ kind }}" class="mt-1" {% if chosen == kind %}checked{% endif %} {% if kind_r.managed_by_env %}disabled{% endif %}>
+          <span><span class="font-medium">{{ t('reader.' ~ kind) }}</span><span class="mt-0.5 block text-sm text-muted">{{ t('reader.' ~ kind ~ '_hint') }}</span></span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    {# Kindle: Send-to-Kindle address and model. Hidden by CSS when Kobo is checked. #}
+    <div data-reader="kindle" class="space-y-5">
+      <details open class="border-l-[3px] border-line-strong bg-sunken px-4 py-3">
+        <summary class="cursor-pointer font-medium">{{ t('kindle.guide_title') }}</summary>
+        <p class="mt-2 text-sm text-muted">{{ t('kindle.guide_intro') }}</p>
+        <ol class="mt-3 list-decimal space-y-3 pl-5 text-sm">
+          <li>{{ t('kindle.guide_1') }}
+            <a class="font-medium text-accent underline" href="https://www.amazon.fr/sendtokindle/email" target="_blank" rel="noopener noreferrer">amazon.fr</a> ·
+            <a class="font-medium text-accent underline" href="https://www.amazon.com/sendtokindle/email" target="_blank" rel="noopener noreferrer">amazon.com</a>
+            <p class="mt-1 text-muted">{{ t('kindle.guide_1_alt') }}</p>
+          </li>
+          <li>{{ t('kindle.guide_2') }}
+            <p class="mt-1 text-muted">{{ t('kindle.guide_2_hint') }}</p>
+          </li>
+          <li>{{ t('kindle.guide_3') }}
+            <p class="mt-1 text-muted">{{ t('kindle.guide_3_hint') }}</p>
+          </li>
+          <li>{{ t('kindle.guide_4') }}</li>
+        </ol>
+        <p class="mt-3 text-xs text-muted">{{ t('kindle.guide_limits') }}
+          <a class="underline" href="https://www.amazon.com/gp/help/customer/display.html?nodeId=G7NECT4B4ZWHQ8WV" target="_blank" rel="noopener noreferrer">{{ t('kindle.guide_help_link') }}</a>
+        </p>
+      </details>
+
+      {{ field(t, 'kindle_email', 'kindle.email', values, t('kindle.email_label'), type='email', form=form, errors=errors or {},
+               help=t('kindle.email_help'), placeholder='prenom_1234@kindle.com', extra='autocomplete="off"') }}
+
+      {% set prof = values['kindle.profile'] %}
+      <div>
+        <label for="kindle_profile" class="label">{{ t('kindle.profile_label') }}{% if prof.managed_by_env %}{{ env_badge(t) }}{% endif %}</label>
+        <select id="kindle_profile" name="kindle_profile" class="input" {% if prof.managed_by_env %}disabled{% endif %}>
+          {% for p in profiles %}
+            <option value="{{ p.code }}" {% if p.code == ((form or {}).get('kindle_profile') or prof.value) %}selected{% endif %}>
+              {{ p.label }} — {{ p.width }}×{{ p.height }}
+            </option>
+          {% endfor %}
+        </select>
+        <p class="mt-1 text-xs text-muted">{{ t('kindle.profile_help') }}</p>
+      </div>
+    </div>
+
+    {# Kobo: the model only; delivery (USB or Dropbox) comes next. #}
+    <div data-reader="kobo" class="space-y-5">
+      {% set kprof = values['kobo.profile'] %}
+      <div>
+        <label for="kobo_profile" class="label">{{ t('reader.kobo_profile_label') }}{% if kprof.managed_by_env %}{{ env_badge(t) }}{% endif %}</label>
+        <select id="kobo_profile" name="kobo_profile" class="input{% if (errors or {}).get('kobo_profile') %} border-err{% endif %}" {% if kprof.managed_by_env %}disabled{% endif %}>
+          {% for p in kobo_profiles %}
+            <option value="{{ p.code }}" {% if p.code == ((form or {}).get('kobo_profile') or kprof.value) %}selected{% endif %}>
+              {{ p.label }} — {{ p.width }}×{{ p.height }}
+            </option>
+          {% endfor %}
+        </select>
+        <p class="mt-1 text-xs text-muted">{{ t('reader.kobo_profile_help') }}</p>
+      </div>
+      <p class="border-l-[3px] border-line-strong bg-sunken px-4 py-3 text-sm">{{ t('reader.kobo_delivery') }}</p>
+    </div>
+
+    <div class="flex justify-end">
+      <button class="btn btn-primary">{{ t('wizard.save_next') }}</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

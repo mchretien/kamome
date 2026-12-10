@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alert %}
+{% from "_icons.html" import icon, bird %}
+{% block title %}{{ t('library.title') }} · kamome{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-2">
+  <div>
+    <h1 class="page-title">{{ t('library.title') }}</h1>
+    <p class="page-lead">{{ t('library.retention_days', n=retention_days) if retention_days > 0 else t('library.retention_keep') }}</p>
+  </div>
+  {% if files %}<span class="text-sm text-muted tabular-nums">{{ t('library.count', n=files|length) }}</span>{% endif %}
+</div>
+{% if kindle_error %}<div class="mt-5">{{ alert('error', t('library.kindle_error', error=t('error.' ~ kindle_error))) }}</div>{% endif %}
+{% if reader == 'kobo' %}
+  {% if not dropbox_ready %}<div class="mt-5">{{ alert('warn', t('library.dropbox_not_ready')) }}</div>{% endif %}
+  {% if files %}<p class="mt-4 flex items-start gap-2 text-sm text-muted">{{ icon('info', 'mt-0.5 size-4') }}<span>{{ t('library.kobo_usb_help') }}</span></p>{% endif %}
+{% else %}
+  {% if not mail_ready %}<div class="mt-5">{{ alert('warn', t('library.mail_not_ready')) }}</div>{% endif %}
+  {% if files and kindle_download %}<p class="mt-4 flex items-start gap-2 text-sm text-muted">{{ icon('info', 'mt-0.5 size-4') }}<span>{{ t('library.kindle_usb_help') }}</span></p>{% endif %}
+{% endif %}
+{% if not files %}
+  <section class="mt-8 flex flex-col items-start border-t border-line pt-8">
+    {{ bird('w-20 text-mascot') }}
+    <p class="mt-4 max-w-sm text-sm text-muted">{{ t('library.empty') }}</p>
+    <a href="/search" class="btn btn-primary mt-4">{{ icon('search', 'size-4') }}{{ t('home.title') }}</a>
+  </section>
+{% else %}
+{% set cols = 'md:grid-cols-[minmax(0,1fr)_6rem_9.5rem_auto]' %}
+<div class="thead mt-6 {{ cols }}"><span class="th">{{ t('home.col_title') }}</span><span class="th">{{ t('library.col_size') }}</span><span class="th">{{ t('library.col_added') }}</span><span class="th text-right">{{ t('activity.col_actions') }}</span></div>
+<ul class="rows rows-top mt-6 md:mt-0">
+  {% for f in files %}
+  {% set status = email_status.get(f.id) %}
+  <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 md:grid {{ cols }}">
+    <div class="flex min-w-0 flex-1 basis-full items-center gap-3 md:basis-auto">
+      <div class="cover w-9">{% if f.thumbnail_url %}<img src="/img/suwayomi?path={{ f.thumbnail_url | urlencode }}" alt="" class="size-full object-cover" loading="lazy">{% endif %}</div>
+      <div class="min-w-0">
+        <p class="truncate font-medium">{{ f.manga_title }}</p>
+        <p class="flex flex-wrap items-center gap-2 text-sm text-muted">{{ t('library.kind.' ~ f.kind, n=f.number) }}
+          {% if status == 'sent' %}<span class="badge badge-ok">{{ icon('check', 'size-3') }}{{ t('library.on_dropbox') if reader == 'kobo' else t('library.emailed') }}</span>
+          {% elif status == 'failed' %}<span class="badge badge-err">{{ t('library.email_failed') }}</span>{% endif %}
+        </p>
+      </div>
+    </div>
+    <div class="pl-12 text-xs text-muted tabular-nums md:pl-0 md:text-sm">{{ t('library.size', mb=f.size_bytes | mb) }}</div>
+    <div class="text-xs text-muted tabular-nums md:text-sm">{{ f.created_at | when }}</div>
+    <div class="ml-auto flex flex-wrap items-center justify-end gap-2 basis-full pl-12 md:basis-auto md:pl-0">
+      {% if reader == 'kobo' %}
+        {% if dropbox_ready %}
+        <form method="post" action="/library/{{ f.id }}/send">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if status == 'sent' %}<input type="hidden" name="force" value="1">{% endif %}
+          <button class="btn btn-ghost btn-xs" title="{{ t('library.send_kobo_help') }}">{{ icon('send', 'size-3.5') }}{{ t('library.resend_kobo') if status == 'sent' else t('library.send_kobo') }}</button>
+        </form>
+        {% endif %}
+      {% elif mail_ready and f.size_bytes <= limit %}
+        <form method="post" action="/library/{{ f.id }}/send">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if status == 'sent' %}<input type="hidden" name="force" value="1">{% endif %}
+          <button class="btn btn-ghost btn-xs">{{ icon('send', 'size-3.5') }}{{ t('library.resend') if status == 'sent' else t('library.send') }}</button>
+        </form>
+      {% elif f.size_bytes > limit %}
+        <span class="text-xs text-muted">{{ t('library.too_large') }}</span>
+      {% endif %}
+      {% if reader == 'kobo' %}
+        <a class="btn btn-ghost btn-xs" href="/library/{{ f.id }}/download" download title="{{ t('library.download_epub_help') }}">{{ icon('download', 'size-3.5') }}EPUB</a>
+        <a class="btn btn-primary btn-xs" href="/library/{{ f.id }}/download/kobo" download title="{{ t('library.download_kobo_help') }}">{{ icon('download', 'size-3.5') }}{{ t('library.download_kobo') }}</a>
+      {% elif kindle_download %}
+        <a class="btn btn-ghost btn-xs" href="/library/{{ f.id }}/download" download title="{{ t('library.download_epub_help') }}">{{ icon('download', 'size-3.5') }}EPUB</a>
+        <a class="btn btn-primary btn-xs" href="/library/{{ f.id }}/download/kindle" download title="{{ t('library.download_kindle_help') }}">{{ icon('download', 'size-3.5') }}{{ t('library.download_kindle') }}</a>
+      {% else %}
+        <a class="btn btn-primary btn-xs" href="/library/{{ f.id }}/download" download>{{ icon('download', 'size-3.5') }}{{ t('library.download') }}</a>
+      {% endif %}
+      <details class="relative">
+        <summary class="btn btn-quiet btn-xs cursor-pointer" aria-label="{{ t('library.delete') }}" title="{{ t('library.delete') }}">{{ icon('trash', 'size-3.5') }}</summary>
+        <form method="post" action="/library/{{ f.id }}/delete" class="absolute right-0 z-10 mt-1 w-max border border-line-strong bg-surface p-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-danger btn-sm">{{ t('library.delete_confirm') }}</button>
+        </form>
+      </details>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

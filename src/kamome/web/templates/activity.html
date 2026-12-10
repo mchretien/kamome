@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ t('activity.title') }} · kamome{% endblock %}
+{% block content %}
+{% from "_icons.html" import icon %}
+<div class="flex flex-wrap items-start justify-between gap-3">
+  <div>
+    <h1 class="page-title">{{ t('activity.title') }}</h1>
+    <p class="page-lead">{{ t('activity.lead') }}</p>
+  </div>
+  {% if has_history %}
+  <details class="relative">
+    <summary class="btn btn-quiet btn-sm cursor-pointer">{{ icon('trash', 'size-4') }}{{ t('activity.clear') }}</summary>
+    <form method="post" action="/activity/clear" class="absolute right-0 z-10 mt-1 w-72 border border-line-strong bg-surface p-3 text-sm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <p class="text-muted">{{ t('activity.clear_help') }}</p>
+      <button class="btn btn-danger btn-sm mt-3">{{ t('activity.clear_confirm') }}</button>
+    </form>
+  </details>
+  {% endif %}
+</div>
+<div class="mt-6">{% include "partials/job_list.html" %}</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alert, host_warning with context %}
+{% block title %}{{ t('login.title') }} · kamome{% endblock %}
+{% from "_icons.html" import bird %}
+{% block content %}
+{{ host_warning(t, host_mismatch) }}
+<div class="mx-auto mb-6 max-w-sm pt-4 md:pt-12">{{ bird('w-14 text-mascot') }}</div>
+<section class="mx-auto max-w-sm" data-passkey-scope>
+  <h1 class="page-title">{{ t('login.title') }}</h1>
+  <p class="mt-2 text-sm text-muted">{{ t('login.lead') }}</p>
+  {% if notice %}<div class="mt-4">{{ alert('ok', t(notice)) }}</div>{% endif %}
+  {% if error %}<div class="mt-4">{{ alert('error', t('error.' ~ error)) }}</div>{% endif %}
+  <p data-passkey-error hidden class="mt-4 border-l-[3px] border-err bg-err-soft px-4 py-2.5 text-sm text-err" role="alert"></p>
+  <button class="btn btn-primary mt-5 w-full" data-passkey="login" data-next="{{ next }}"
+          data-msg-unsupported="{{ t('passkey.unsupported') }}" data-msg-cancelled="{{ t('passkey.cancelled') }}">
+    {{ t('login.passkey') }}
+  </button>
+
+  <div class="mt-6 border-t border-line pt-5">
+    {% if magic_available %}
+      <form method="post" action="/auth/magic-link">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-ghost w-full">{{ t('login.magic') }}</button>
+      </form>
+      <p class="mt-2 text-xs text-muted">{{ t('login.magic_help') }}</p>
+    {% else %}
+      <p class="text-xs text-muted">{{ t('login.recovery_help') }}</p>
+      <pre class="mt-2 overflow-x-auto rounded-sm bg-sunken px-3 py-2 text-xs"><code>docker compose exec app kamome reset-auth</code></pre>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

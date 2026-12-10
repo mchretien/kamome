@@ -1,0 +1,53 @@
+{% from "_icons.html" import icon %}
+<div id="job-list" {% if polling %}hx-get="/activity/jobs" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if not jobs %}
+    <p class="border-t border-line pt-4 text-sm text-muted">{{ t('activity.empty') }}</p>
+  {% else %}
+  {% set cols = 'md:grid-cols-[minmax(0,1fr)_7.5rem_9.5rem_9rem]' %}
+  <div class="thead {{ cols }}"><span class="th">{{ t('home.col_title') }}</span><span class="th">{{ t('home.col_status') }}</span><span class="th">{{ t('home.col_date') }}</span><span class="th text-right">{{ t('activity.col_actions') }}</span></div>
+  <ul class="rows rows-top">
+    {% for job in jobs %}
+    <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 md:grid {{ cols }}">
+      <div class="flex min-w-0 flex-1 basis-full items-center gap-3 md:basis-auto">
+        <a href="/activity/{{ job.id }}" class="cover w-8" tabindex="-1" aria-hidden="true">
+          {% if job.thumbnail_url %}<img src="/img/suwayomi?path={{ job.thumbnail_url | urlencode }}" alt="" class="size-full object-cover" loading="lazy">{% endif %}
+        </a>
+        <div class="min-w-0 flex-1">
+          <a href="/activity/{{ job.id }}" class="block truncate font-medium hover:text-accent">{% if job.kind == 'send' %}{{ t('job.kind.send') }} · {% endif %}{{ job.title }}</a>
+          {% if job.status == 'running' %}
+            <div class="mt-1.5 flex items-center gap-3 text-xs text-muted">
+              <progress class="progress" max="100" value="{{ job.progress }}">{{ job.progress }}%</progress>
+              <span class="shrink-0 tabular-nums">{{ t('job.step.' ~ job.step) if job.step else '' }} · {{ job.progress }}%</span>
+            </div>
+          {% elif job.status == 'failed' %}
+            <p class="truncate text-xs text-err">{{ t('error.' ~ job.error) }}</p>
+          {% endif %}
+        </div>
+      </div>
+      <div class="pl-11 md:pl-0">{% include "partials/job_status.html" %}</div>
+      <div class="text-xs text-muted tabular-nums md:text-sm">{{ (job.finished_at or job.created_at) | when }}</div>
+      <div class="ml-auto flex justify-end gap-2">
+        {% if job.status == 'failed' or job.status == 'cancelled' %}
+          <form method="post" action="/activity/{{ job.id }}/retry">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-ghost btn-xs">{{ icon('refresh', 'size-3.5') }}{{ t('activity.retry') }}</button>
+          </form>
+        {% elif job.status == 'queued' or job.status == 'running' %}
+          <form method="post" action="/activity/{{ job.id }}/cancel">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-quiet btn-xs">{{ icon('x', 'size-3.5') }}{{ t('activity.cancel') }}</button>
+          </form>
+        {% endif %}
+        {% if job.file_id %}<a class="btn btn-ghost btn-xs" href="/library">{{ icon('library', 'size-3.5') }}{{ t('activity.open_library') }}</a>{% endif %}
+        {% if job.status not in ('queued', 'running') %}
+          <form method="post" action="/activity/{{ job.id }}/delete">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-quiet btn-xs" aria-label="{{ t('activity.delete', title=job.title) }}" title="{{ t('activity.delete_help') }}">{{ icon('trash', 'size-3.5') }}</button>
+          </form>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>

@@ -1,0 +1,8 @@
+{% from "_macros.html" import alert %}
+{% if ok %}
+  {{ alert('ok', t('smtp.test_sent', sender=sender)) }}
+  <p class="mt-2 text-sm text-muted">{{ t('smtp.test_next') }}</p>
+{% else %}
+  {{ alert('error', t('error.' ~ code, sender=sender)) }}
+  {% if detail and code == 'smtp.failed' %}<p class="mt-1 text-xs text-muted">{{ t('smtp.test_detail', detail=detail) }}</p>{% endif %}
+{% endif %}

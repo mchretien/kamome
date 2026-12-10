@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alert, env_badge with context %}
+{% block title %}{{ t('wizard.step.sources') }} · kamome{% endblock %}
+{% block width %}max-w-3xl{% endblock %}
+{% block content %}
+{% include "onboarding/_steps.html" %}
+<section>
+  <h1 class="page-title">{{ t('sources.title') }}</h1>
+  <p class="page-lead">{{ t('sources.lead') }}</p>
+  <p class="mt-2 text-xs text-muted">{{ t('sources.disclaimer') }}</p>
+  {% if notice %}<div class="mt-4">{{ alert('ok', t(notice)) }}</div>{% endif %}
+  {% if error %}<div class="mt-4">{{ alert('error', t('error.' ~ error)) }}</div>{% endif %}
+  {% if suwayomi_error %}
+    <div class="mt-4">{{ alert('error', t('error.' ~ suwayomi_error)) }}</div>
+  {% else %}
+    <p class="mt-4 flex items-center gap-2 text-sm text-muted">
+      <span class="size-2 rounded-full bg-ok" aria-hidden="true"></span>
+      {{ t('sources.engine_ok', version=about.version) }}
+    </p>
+  {% endif %}
+</section>
+
+{% set repo = values['sources.repo_url'] %}
+<section class="card mt-8">
+  <h2 class="section-title">{{ t('sources.repo_title') }}{% if repo.managed_by_env %}{{ env_badge(t) }}{% endif %}</h2>
+  <p class="mt-1 text-sm text-muted">{{ t('sources.repo_help') }}</p>
+  <form method="post" action="/onboarding/sources/repo" class="mt-4 flex flex-col gap-3 sm:flex-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="repo_url" class="sr-only">{{ t('sources.repo_label') }}</label>
+    <input id="repo_url" name="repo_url" type="url" class="input" value="{{ repo.value }}"
+           placeholder="https://…/index.min.json" {% if repo.managed_by_env %}disabled{% endif %} required>
+    {% if not repo.managed_by_env %}
+      <button class="btn btn-primary shrink-0">{{ t('sources.repo_save') }}</button>
+    {% endif %}
+  </form>
+  {% if stores %}
+    <ul class="mt-4 space-y-2 text-sm">
+      {% for s in stores %}
+        <li class="flex items-center justify-between gap-3 rounded-xs bg-sunken px-3 py-2">
+          <span class="min-w-0 truncate"><span class="font-medium">{{ s.name }}</span> <span class="text-muted">{{ s.index_url }}</span></span>
+          {% if s.index_url == repo.value and not repo.managed_by_env %}
+            <form method="post" action="/onboarding/sources/repo/remove">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="text-err hover:underline">{{ t('sources.repo_remove') }}</button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+<section class="card mt-8">
+  <h2 class="section-title">FlareSolverr</h2>
+  <p class="mt-1 text-sm text-muted">{{ t('sources.flaresolverr_help') }}</p>
+  <p class="mt-3 flex items-center gap-2 text-sm">
+    <span class="size-2 rounded-full {{ 'bg-ok' if flaresolverr_healthy else 'bg-err' }}" aria-hidden="true"></span>
+    {{ t('sources.flaresolverr_healthy' if flaresolverr_healthy else 'sources.flaresolverr_down') }}
+  </p>
+  {% if flaresolverr %}
+    <form method="post" action="/onboarding/sources/flaresolverr" class="mt-4 flex items-center justify-between gap-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="flex items-center gap-3">
+        <input type="checkbox" name="enabled" class="size-5 accent-accent" {% if flaresolverr.enabled %}checked{% endif %}>
+        <span>{{ t('sources.flaresolverr_enable') }}</span>
+      </label>
+      <button class="btn btn-ghost">{{ t('sources.apply') }}</button>
+    </form>
+  {% endif %}
+</section>
+
+<section class="card mt-8">
+  <h2 class="section-title">{{ t('sources.extensions_title') }}</h2>
+  <p class="mt-1 text-sm text-muted">{{ t('sources.extensions_help') }}</p>
+  <div id="extensions" class="mt-4" hx-get="/onboarding/sources/extensions" hx-trigger="load" hx-swap="innerHTML">
+    <p class="text-sm text-muted">{{ t('common.loading') }}</p>
+  </div>
+</section>
+
+<div class="mt-6 flex justify-between">
+  <a href="/onboarding/{{ steps[steps.index(step) - 1] }}" class="btn btn-ghost">{{ t('wizard.back') }}</a>
+  <a href="/onboarding/summary" class="btn btn-primary">{{ t('wizard.next') }}</a>
+</div>
+{% endblock %}

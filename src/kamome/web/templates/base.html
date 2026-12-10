@@ -1,0 +1,128 @@
+{% from "_icons.html" import icon, bird, wordmark %}
+<!doctype html>
+<html lang="{{ lang }}" data-theme="{{ theme }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="{{ 'light dark' if theme == 'system' else theme }}">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false}'>
+  <meta name="theme-color" content="#10263b" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#08131e" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="kamome">
+  <title>{% block title %}kamome{% endblock %}</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='icons/logo.svg') }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', path='icons/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='icons/apple-touch-icon.png') }}">
+  <link rel="preload" href="{{ url_for('static', path='fonts/outfit-latin-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}?v={{ asset_v }}">
+  <script src="{{ url_for('static', path='vendor/htmx.min.js') }}?v=2.0.11" defer></script>
+  <script src="{{ url_for('static', path='js/passkeys.js') }}?v={{ asset_v }}" defer></script>
+  <script src="{{ url_for('static', path='js/forms.js') }}?v={{ asset_v }}" defer></script>
+  <script src="{{ url_for('static', path='js/volumes.js') }}?v={{ asset_v }}" defer></script>
+  <script src="{{ url_for('static', path='js/search.js') }}?v={{ asset_v }}" defer></script>
+  <script src="{{ url_for('static', path='js/pwa.js') }}?v={{ asset_v }}" defer></script>
+</head>
+<body class="min-h-dvh bg-paper font-sans text-ink antialiased" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
+  {% set path = request.url.path %}
+  {% set tabs = [
+    ('/', 'nav.home', 'home'),
+    ('/search', 'nav.search', 'search'),
+    ('/library', 'nav.library', 'library'),
+    ('/subscriptions', 'nav.subscriptions', 'bell'),
+  ] %}
+  {% macro is_here(href) -%}
+    {{- 'y' if (path == href if href == '/' else path.startswith(href) or (href == '/search' and path.startswith('/manga'))) -}}
+  {%- endmacro %}
+  {% macro lang_switch(cls) -%}
+    <nav aria-label="{{ t('nav.language') }}" class="flex items-center gap-2 {{ cls }}">
+      {% for code in supported_langs %}
+        <a href="/lang/{{ code }}?next={{ path | urlencode }}" class="font-medium uppercase {{ 'underline underline-offset-4' if code == lang else 'opacity-70 hover:opacity-100' }}" {% if code == lang %}aria-current="true"{% endif %}>{{ code }}</a>
+      {% endfor %}
+    </nav>
+  {%- endmacro %}
+
+  {% macro theme_toggle(cls) -%}
+    {%- set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') -%}
+    {%- set target = 'light' if theme == 'dark' else 'dark' -%}
+    <a href="/theme/{{ target }}?next={{ here | urlencode }}" class="btn-icon {{ cls }}" data-theme-toggle
+       data-label-dark="{{ t('nav.theme_dark') }}" data-label-light="{{ t('nav.theme_light') }}"
+       aria-label="{{ t('nav.theme_' ~ target) }}" title="{{ t('nav.theme_' ~ target) }}">
+      <span class="theme-icon-dark">{{ icon('moon', 'size-[18px]') }}</span><span class="theme-icon-light">{{ icon('sun', 'size-[18px]') }}</span>
+    </a>
+  {%- endmacro %}
+
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-surface focus:px-3 focus:py-2">{{ t('nav.skip') }}</a>
+
+  {% if is_owner %}
+  <aside class="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col bg-side md:flex">
+    <a href="/" class="flex h-14 shrink-0 items-center gap-2.5 px-5 text-white" aria-label="kamome">{{ bird('w-8') }}{{ wordmark('text-xl') }}</a>
+    <nav aria-label="{{ t('nav.main') }}" class="mt-3 flex flex-col">
+      {% for href, key, ic in tabs + [('/activity', 'nav.activity', 'activity')] %}
+        <a href="{{ href }}" class="nav-link" {% if is_here(href) %}aria-current="page"{% endif %}>{{ icon(ic, 'size-[18px]') }}{{ t(key) }}</a>
+      {% endfor %}
+    </nav>
+    <div class="mt-auto border-t border-white/10 pt-2">
+      <a href="/settings" class="nav-link" {% if is_here('/settings') %}aria-current="page"{% endif %}>{{ icon('settings', 'size-[18px]') }}{{ t('nav.settings') }}</a>
+      <div class="flex items-center justify-between px-5 py-4 text-xs text-side-ink">
+        <span>v{{ version }}</span>{{ lang_switch('') }}
+      </div>
+    </div>
+  </aside>
+  {% endif %}
+
+  {# Past searches, suggested by every search field (filled on first focus). #}
+  {% if is_owner %}<datalist id="search-history"></datalist>{% endif %}
+
+  <div class="flex min-h-dvh flex-col {{ 'md:pl-60' if is_owner }}">
+    <header class="sticky top-0 z-30 border-b border-white/10 bg-side text-white {{ 'md:border-line md:bg-surface md:text-ink' if is_owner }}">
+      <div class="flex h-14 items-center gap-3 px-4 sm:px-6 md:px-8">
+        <a href="/" class="flex items-center gap-2.5 {{ 'md:hidden' if is_owner }}" aria-label="kamome">{{ bird('w-8') }}{{ wordmark('text-xl') }}</a>
+        {% if is_owner %}
+          {% if not path.startswith('/search') %}
+          <form method="get" action="/search" role="search" class="relative hidden w-full max-w-md md:block">
+            <label for="top-q" class="sr-only">{{ t('search.label') }}</label>
+            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted">{{ icon('search', 'size-4') }}</span>
+            <input id="top-q" name="q" type="search" class="input py-1.5 pl-9" maxlength="300" placeholder="{{ t('search.placeholder') }}" autocomplete="off" enterkeyhint="search" required list="search-history" hx-get="/history/suggest" hx-trigger="focus once" hx-target="#search-history" hx-swap="innerHTML">
+          </form>
+          {% endif %}
+          {{ theme_toggle('ml-auto hidden text-muted hover:text-ink md:inline-flex') }}
+          <div class="ml-auto flex items-center md:hidden">
+            {{ theme_toggle('text-side-ink hover:text-white') }}
+            <a href="/activity" class="btn-icon {{ 'text-white' if is_here('/activity') else 'text-side-ink' }}" aria-label="{{ t('nav.activity') }}" {% if is_here('/activity') %}aria-current="page"{% endif %}>{{ icon('activity') }}</a>
+            <a href="/settings" class="btn-icon {{ 'text-white' if is_here('/settings') else 'text-side-ink' }}" aria-label="{{ t('nav.settings') }}" {% if is_here('/settings') %}aria-current="page"{% endif %}>{{ icon('settings') }}</a>
+          </div>
+        {% else %}
+          <div class="ml-auto flex items-center gap-2">
+            {{ theme_toggle('text-side-ink hover:text-white') }}
+            {{ lang_switch('text-xs text-side-ink') }}
+          </div>
+        {% endif %}
+      </div>
+    </header>
+
+    <main id="main" class="mx-auto w-full flex-1 px-4 pt-6 pb-10 sm:px-6 md:px-8 md:pt-8 {% block width %}max-w-6xl{% endblock %}">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="mx-auto w-full max-w-6xl px-4 pb-24 text-xs text-muted sm:px-6 md:px-8 md:pb-6">
+      <div class="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <p class="max-w-xl">{{ t('footer.source_disclaimer') }}</p>
+        {% if is_owner %}<div class="flex items-center gap-3 md:hidden"><span>kamome v{{ version }}</span>{{ lang_switch('') }}</div>{% endif %}
+      </div>
+    </footer>
+  </div>
+
+  {% if is_owner %}
+  <nav aria-label="{{ t('nav.main') }}" class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
+    <div class="mx-auto grid max-w-md grid-cols-4">
+      {% for href, key, ic in tabs %}
+        <a href="{{ href }}" class="tab-link" {% if is_here(href) %}aria-current="page"{% endif %}>{{ icon(ic, 'size-[22px]') }}<span>{{ t(key) }}</span></a>
+      {% endfor %}
+    </div>
+  </nav>
+  {% endif %}
+</body>
+</html>

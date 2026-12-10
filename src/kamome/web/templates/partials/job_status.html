@@ -1,0 +1,2 @@
+{% set styles = {'queued': 'badge-muted', 'running': 'badge-info', 'done': 'badge-ok', 'failed': 'badge-err', 'cancelled': 'badge-muted'} %}
+<span class="badge {{ styles.get(job.status, 'badge-muted') }}">{{ t('job.status.' ~ job.status) }}</span>

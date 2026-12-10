@@ -1,0 +1,36 @@
+{% from "_icons.html" import icon %}
+{% if history or recent_mangas %}
+<section class="card mt-8" aria-labelledby="h-history">
+  <div class="flex items-center justify-between gap-3">
+    <h2 id="h-history" class="section-title">{{ t('history.title') }}</h2>
+    <form method="post" action="/history/clear">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ request.url.path }}">
+      <button class="btn btn-quiet btn-xs" title="{{ t('history.clear_help') }}">{{ icon('trash', 'size-3.5') }}{{ t('history.clear') }}</button>
+    </form>
+  </div>
+  {% if recent_mangas %}
+  <h3 class="th mt-4">{{ t('history.mangas') }}</h3>
+  <ul class="mt-2 grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-6">
+    {% for m in recent_mangas %}
+      <li>
+        <a href="/manga/{{ m.manga_id }}" class="group block">
+          <div class="cover w-full group-hover:outline-accent">
+            {% if m.thumbnail_url %}<img src="/img/suwayomi?path={{ m.thumbnail_url | urlencode }}" alt="" loading="lazy" class="size-full object-cover">{% endif %}
+          </div>
+          <p class="mt-2 line-clamp-2 text-sm leading-snug font-medium group-hover:text-accent">{{ m.title }}</p>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if history %}
+  <h3 class="th mt-5">{{ t('history.searches') }}</h3>
+  <ul class="mt-2 flex flex-wrap gap-2 text-sm">
+    {% for query in history %}
+      <li><a class="chip" href="/search?q={{ query | urlencode }}">{{ icon('search', 'size-3.5 text-muted') }}{{ query }}</a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}

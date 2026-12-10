@@ -1,0 +1,68 @@
+{% from "_icons.html" import icon %}
+<div id="job-detail" {% if polling %}hx-get="/activity/{{ job.id }}/detail" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <section>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="page-title">{% if job.kind == 'send' %}{{ t('job.kind.send') }} · {% endif %}{{ job.title }}</h1>
+      {% include "partials/job_status.html" %}
+    </div>
+    {% if job.status == 'running' %}
+      <div class="mt-3 flex items-center gap-3 text-sm text-muted">
+        <progress class="progress" max="100" value="{{ job.progress }}">{{ job.progress }}%</progress>
+        <span class="shrink-0">{{ t('job.step.' ~ job.step) if job.step else '' }} · {{ job.progress }}%</span>
+      </div>
+    {% endif %}
+    {% if job.status == 'failed' %}
+      <div class="mt-3 border-l-[3px] border-err bg-err-soft px-4 py-2.5 text-sm text-err" role="alert">
+        {{ t('error.' ~ job.error) }}{% if job.error_detail %} <span class="opacity-75">({{ job.error_detail }})</span>{% endif %}
+      </div>
+    {% endif %}
+    <dl class="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 border-y border-line py-3 text-sm">
+      <dt class="text-muted">{{ t('job.created') }}</dt><dd>{{ job.created_at | when }}</dd>
+      {% if job.finished_at %}<dt class="text-muted">{{ t('job.finished') }}</dt><dd>{{ job.finished_at | when }}</dd>{% endif %}
+      <dt class="text-muted">{{ t('job.attempts') }}</dt><dd>{{ job.attempts }}</dd>
+    </dl>
+    <div class="mt-4 flex flex-wrap gap-2">
+      {% if job.status == 'failed' or job.status == 'cancelled' %}
+        <form method="post" action="/activity/{{ job.id }}/retry">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-primary btn-sm">{{ t('activity.retry') }}</button>
+        </form>
+      {% elif job.status == 'queued' or job.status == 'running' %}
+        <form method="post" action="/activity/{{ job.id }}/cancel">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="next" value="/activity/{{ job.id }}">
+          <button class="btn btn-ghost btn-sm">{{ icon('x', 'size-4') }}{{ t('activity.cancel') }}</button>
+        </form>
+      {% endif %}
+      {% if job.file_id %}
+        {% if reader == 'kobo' %}
+          <a class="btn btn-primary btn-sm" href="/library/{{ job.file_id }}/download/kobo" download title="{{ t('library.download_kobo_help') }}">{{ icon('download', 'size-4') }}{{ t('library.download_kobo') }}</a>
+          <a class="btn btn-ghost btn-sm" href="/library/{{ job.file_id }}/download" download title="{{ t('library.download_epub_help') }}">EPUB</a>
+        {% elif kindle_download %}
+          <a class="btn btn-primary btn-sm" href="/library/{{ job.file_id }}/download/kindle" download title="{{ t('library.download_kindle_help') }}">{{ icon('download', 'size-4') }}{{ t('library.download_kindle') }}</a>
+          <a class="btn btn-ghost btn-sm" href="/library/{{ job.file_id }}/download" download title="{{ t('library.download_epub_help') }}">EPUB</a>
+        {% else %}
+          <a class="btn btn-ghost btn-sm" href="/library/{{ job.file_id }}/download">{{ t('library.download') }}</a>
+        {% endif %}
+      {% endif %}
+      {% if job.kind != 'send' %}<a class="btn btn-ghost btn-sm" href="/manga/{{ job.manga_id }}">{{ t('job.open_manga') }}</a>{% endif %}
+      {% if job.status not in ('queued', 'running') %}
+        <form method="post" action="/activity/{{ job.id }}/delete" class="ml-auto">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-quiet btn-sm" title="{{ t('activity.delete_help') }}">{{ icon('trash', 'size-4') }}{{ t('activity.delete_short') }}</button>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+  <section class="card mt-8" aria-labelledby="log-title">
+    <h2 id="log-title" class="section-title">{{ t('job.log') }}</h2>
+    <ol class="mt-3 space-y-1.5 overflow-x-auto rounded-sm bg-sunken p-4 font-mono text-xs leading-relaxed">
+      {% for entry, params in logs %}
+        <li class="{{ 'text-err' if entry.level == 'error' else ('text-warn' if entry.level == 'warning' else '') }}">
+          <span class="text-muted">{{ entry.at | when }}</span>
+          {% if params.error %}{% set _ = params.update({'error': t('error.' ~ params.error)}) %}{% endif %}{{ t(entry.event, **params) }}
+        </li>
+      {% endfor %}
+    </ol>
+  </section>
+</div>

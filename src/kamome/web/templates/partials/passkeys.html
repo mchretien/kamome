@@ -1,0 +1,39 @@
+{% from "_macros.html" import alert %}
+<div id="passkeys" class="mt-4">
+  {% if error %}<div class="mb-4">{{ alert('error', t('error.' ~ error)) }}</div>{% endif %}
+  <ul class="rows border-t border-line-strong">
+    {% for pk in passkeys %}
+      <li class="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <p class="truncate font-medium">
+            {{ pk.name }}
+            {% if pk.id == current_passkey_id %}
+              <span class="badge badge-ok ml-2">{{ t('security.this_device') }}</span>
+            {% endif %}
+          </p>
+          <p class="text-xs text-muted">
+            {{ t('security.created', date=pk.created_at.strftime('%Y-%m-%d')) }}
+            · {% if pk.last_used_at %}{{ t('security.last_used', date=pk.last_used_at.strftime('%Y-%m-%d %H:%M')) }}{% else %}{{ t('security.never_used') }}{% endif %}
+            {% if pk.backed_up %} · {{ t('security.synced') }}{% endif %}
+          </p>
+        </div>
+        <div class="flex shrink-0 gap-2">
+          <form hx-post="/settings/security/passkeys/{{ pk.id }}/rename" hx-target="#passkeys" hx-swap="outerHTML"
+                class="flex gap-2">
+            <input name="name" class="input py-1.5" value="{{ pk.name }}" maxlength="100"
+                   aria-label="{{ t('passkey.name_label') }}">
+            <button class="btn btn-ghost btn-sm">{{ t('security.rename') }}</button>
+          </form>
+          {% if passkeys | length > 1 %}
+            <button class="btn btn-ghost btn-sm text-err"
+                    hx-post="/settings/security/passkeys/{{ pk.id }}/revoke" hx-target="#passkeys" hx-swap="outerHTML"
+                    hx-confirm="{{ t('security.revoke_confirm', name=pk.name) }}">{{ t('security.revoke') }}</button>
+          {% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+  {% if passkeys | length == 1 %}
+    <p class="mt-2 text-xs text-muted">{{ t('security.last_one_help') }}</p>
+  {% endif %}
+</div>

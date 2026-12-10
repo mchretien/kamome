@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ t('wizard.step.summary') }} · kamome{% endblock %}
+{% block width %}max-w-3xl{% endblock %}
+{% block content %}
+{% include "onboarding/_steps.html" %}
+{% macro row(ok, label, value, href) -%}
+  <li class="flex items-center justify-between gap-3 py-3">
+    <div class="flex min-w-0 items-center gap-3">
+      <span class="grid size-6 shrink-0 place-items-center rounded-xs text-xs font-bold {{ 'bg-ok-soft text-ok' if ok else 'bg-warn-soft text-warn' }}" aria-hidden="true">{{ '✓' if ok else '!' }}</span>
+      <div class="min-w-0"><p class="font-medium">{{ label }}</p><p class="truncate text-sm text-muted">{{ value }}</p></div>
+    </div>
+    <a href="{{ href }}" class="shrink-0 text-sm text-accent hover:underline">{{ t('wizard.edit') }}</a>
+  </li>
+{%- endmacro %}
+<section class="card">
+  <h1 class="page-title">{{ t('summary.title') }}</h1>
+  <p class="page-lead">{{ t('summary.lead') }}</p>
+  <ul class="mt-4 divide-y divide-line">
+    {% if values['reader.kind'].value == 'kobo' %}
+    {{ row(true, t('summary.reader'), 'Kobo · ' ~ values['kobo.profile'].value, '/onboarding/kindle') }}
+    {{ row(values['dropbox.refresh_token'].is_set, t('summary.dropbox'), values['dropbox.account'].value if values['dropbox.refresh_token'].is_set else t('summary.dropbox_usb'), '/onboarding/dropbox') }}
+    {{ row(values['smtp.host'].is_set, t('summary.smtp'), values['smtp.host'].value or t('summary.optional'), '/onboarding/smtp') }}
+    {% else %}
+    {{ row(values['kindle.email'].is_set, t('summary.kindle'), values['kindle.email'].value or t('summary.missing'), '/onboarding/kindle') }}
+    {{ row(true, t('summary.profile'), values['kindle.profile'].value, '/onboarding/kindle') }}
+    {{ row(values['smtp.host'].is_set, t('summary.smtp'), values['smtp.host'].value or t('summary.missing'), '/onboarding/smtp') }}
+    {% endif %}
+    {{ row(values['owner.email'].is_set, t('summary.owner'), values['owner.email'].value or t('summary.optional'), '/onboarding/smtp') }}
+    {{ row(values['sources.repo_url'].is_set, t('summary.repo'), values['sources.repo_url'].value or t('summary.missing'), '/onboarding/sources') }}
+    {{ row(installed|length > 0, t('summary.extensions'), (t('summary.extensions_count', n=installed|length) ~ (' : ' ~ installed|map(attribute='name')|join(', ') if installed else '')) if suwayomi_ok else t('error.suwayomi.unreachable'), '/onboarding/sources') }}
+  </ul>
+  <form method="post" action="/onboarding/complete" class="mt-6 flex justify-between">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <a href="/onboarding/sources" class="btn btn-ghost">{{ t('wizard.back') }}</a>
+    <button class="btn btn-primary">{{ t('summary.finish') }}</button>
+  </form>
+</section>
+{% endblock %}

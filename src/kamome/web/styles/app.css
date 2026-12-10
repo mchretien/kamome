@@ -1,0 +1,287 @@
+/* Tailwind v4 entry point, compiled at image build time by the standalone CLI.
+   No Node.js involved. Output: static/css/app.css (gitignored). */
+@import "tailwindcss" source(none);
+@source "../templates";
+
+/* Outfit (SIL OFL 1.1, see static/fonts/OFL.txt): the wordmark only. */
+@font-face {
+  font-family: "Outfit";
+  src: url("../fonts/outfit-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Kamome design tokens. Flat dashboard look: white canvas, navy sidebar,
+   hairline rules instead of boxes, 2-4px corners, no motion.
+   Light by default; dark follows the OS unless the owner picked a theme
+   (data-theme on <html>, set from a cookie). */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand: #10263b;
+  --color-mascot: #10263b;
+  --color-side: #10263b;
+  --color-side-ink: #aebfd1;
+  --color-paper: #ffffff;
+  --color-surface: #ffffff;
+  --color-sunken: #f3f5f8;
+  --color-ink: #0f1c2b;
+  --color-muted: #526273;
+  --color-line: #e3e8ee;
+  --color-line-strong: #c6d0db;
+  --color-accent: #2f74c0;
+  --color-accent-strong: #245e9f;
+  --color-accent-soft: #e8f0fa;
+  --color-on-accent: #ffffff;
+  --color-gold: #f4a532;
+  --color-gold-soft: #fdf1dc;
+  --color-gold-ink: #8a5a0b;
+  --color-ok: #1b6b3f;
+  --color-ok-soft: #e3f4ea;
+  --color-warn: #8a5a0b;
+  --color-warn-soft: #fdf1dc;
+  --color-err: #b4322b;
+  --color-err-soft: #fbe7e6;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-mascot: #e6edf4;
+    --color-side: #08131e;
+    --color-side-ink: #9fb1c4;
+    --color-paper: #0b1622;
+    --color-surface: #0b1622;
+    --color-sunken: #12212f;
+    --color-ink: #e6edf4;
+    --color-muted: #97a8ba;
+    --color-line: #1c2f41;
+    --color-line-strong: #2d4458;
+    --color-accent: #6aa9ec;
+    --color-accent-strong: #8bbcf1;
+    --color-accent-soft: #14304c;
+    --color-on-accent: #08131e;
+    --color-gold-soft: #33270f;
+    --color-gold-ink: #f4c27a;
+    --color-ok: #5ccb9d;
+    --color-ok-soft: #10302a;
+    --color-warn: #f1b54a;
+    --color-warn-soft: #33270f;
+    --color-err: #f28b84;
+    --color-err-soft: #3a1a1f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --color-mascot: #e6edf4;
+      --color-side: #08131e;
+      --color-side-ink: #9fb1c4;
+      --color-paper: #0b1622;
+      --color-surface: #0b1622;
+      --color-sunken: #12212f;
+      --color-ink: #e6edf4;
+      --color-muted: #97a8ba;
+      --color-line: #1c2f41;
+      --color-line-strong: #2d4458;
+      --color-accent: #6aa9ec;
+      --color-accent-strong: #8bbcf1;
+      --color-accent-soft: #14304c;
+      --color-on-accent: #08131e;
+      --color-gold-soft: #33270f;
+      --color-gold-ink: #f4c27a;
+      --color-ok: #5ccb9d;
+      --color-ok-soft: #10302a;
+      --color-warn: #f1b54a;
+      --color-warn-soft: #33270f;
+      --color-err: #f28b84;
+      --color-err-soft: #3a1a1f;
+    }
+  }
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+}
+
+@layer components {
+  /* A page section: a hairline rule on top, no box. */
+  .card {
+    @apply border-t border-line pt-6;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-sm border border-transparent px-3.5 py-2 text-sm font-medium
+      whitespace-nowrap select-none disabled:pointer-events-none disabled:opacity-50;
+  }
+  /* class="btn btn-primary" / "btn btn-ghost" / "btn btn-danger", sizes btn-sm / btn-xs. */
+  .btn-primary {
+    @apply bg-accent text-on-accent hover:bg-accent-strong;
+  }
+  .btn-ghost {
+    @apply border-line-strong bg-surface text-ink hover:bg-sunken;
+  }
+  .btn-quiet {
+    @apply text-muted hover:bg-sunken hover:text-ink;
+  }
+  .btn-danger {
+    @apply bg-err text-white hover:opacity-90;
+  }
+  .btn-sm {
+    @apply px-2.5 py-1.5 text-[13px];
+  }
+  .btn-xs {
+    @apply gap-1.5 px-2 py-1 text-xs;
+  }
+  .btn-icon {
+    @apply inline-flex size-9 items-center justify-center rounded-sm;
+  }
+  /* Theme toggle: shows the theme a click switches to (moon in light mode,
+     sun in dark mode), following the system setting when no choice is saved. */
+  .theme-icon-light {
+    @apply hidden;
+  }
+  :root[data-theme="dark"] .theme-icon-dark {
+    @apply hidden;
+  }
+  :root[data-theme="dark"] .theme-icon-light {
+    @apply inline;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .theme-icon-dark {
+      @apply hidden;
+    }
+    :root:not([data-theme="light"]) .theme-icon-light {
+      @apply inline;
+    }
+  }
+  /* E-reader step: only the chosen reader's fields are shown (no JS). */
+  .reader-form:has(#reader-kobo:checked) [data-reader="kindle"],
+  .reader-form:has(#reader-kindle:checked) [data-reader="kobo"] {
+    @apply hidden;
+  }
+  .input {
+    @apply w-full rounded-sm border border-line-strong bg-surface px-3 py-2 text-base text-ink outline-none
+      placeholder:text-muted/80 focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:bg-sunken disabled:text-muted sm:text-sm;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs font-medium whitespace-nowrap;
+  }
+  .badge-ok { @apply bg-ok-soft text-ok; }
+  .badge-warn { @apply bg-warn-soft text-warn; }
+  .badge-err { @apply bg-err-soft text-err; }
+  .badge-info { @apply bg-accent-soft text-accent; }
+  .badge-gold { @apply bg-gold-soft text-gold-ink; }
+  .badge-muted { @apply bg-sunken text-muted; }
+  .chip {
+    @apply inline-flex items-center rounded-xs border border-line px-2 py-0.5 text-sm hover:border-line-strong;
+  }
+  .cover {
+    @apply aspect-[2/3] shrink-0 overflow-hidden rounded-xs bg-sunken outline-1 -outline-offset-1 outline-black/10;
+  }
+  .page-title {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+  .page-lead {
+    @apply mt-1 text-sm text-muted;
+  }
+  .section-title {
+    @apply text-base font-semibold;
+  }
+  .eyebrow, .th {
+    @apply text-[11px] font-semibold tracking-wider text-muted uppercase;
+  }
+  /* Table-like lists: a strong rule under the header, hairlines between rows. */
+  .thead {
+    @apply hidden gap-4 border-b border-line-strong pb-2 md:grid;
+  }
+  .rows > * {
+    @apply border-b border-line;
+  }
+  .rows-top {
+    @apply border-t border-line-strong md:border-t-0;
+  }
+  .row-link {
+    @apply -mx-3 flex items-center gap-3 px-3 py-3 hover:bg-sunken;
+  }
+
+  /* Sidebar (desktop) */
+  .nav-link {
+    @apply flex items-center gap-3 border-l-2 border-transparent px-5 py-2 text-sm font-medium text-side-ink hover:bg-white/5 hover:text-white;
+  }
+  .nav-link[aria-current="page"] {
+    @apply border-gold bg-white/[0.07] text-white;
+  }
+  /* Bottom tabs (phone) */
+  .tab-link {
+    @apply -mt-px flex flex-col items-center gap-0.5 border-t-2 border-transparent pt-1.5 pb-2 text-[11px] font-medium text-muted;
+  }
+  .tab-link[aria-current="page"] {
+    @apply border-mascot text-ink;
+  }
+
+  /* Key figures in a row, split by hairlines. */
+  .stats {
+    @apply grid grid-cols-2 border-y border-line md:grid-cols-4;
+  }
+  .stats > * {
+    @apply border-line py-3 pr-4;
+  }
+  .stats > :nth-child(even) {
+    @apply border-l pl-4;
+  }
+  .stats > :nth-child(n + 3) {
+    @apply border-t md:border-t-0;
+  }
+  .stats > :nth-child(3) {
+    @apply md:border-l md:pl-4;
+  }
+  .stat-value {
+    @apply mt-0.5 text-xl font-semibold tabular-nums;
+  }
+
+  /* Sticky action bar: full width, above the phone tab bar. */
+  .action-bar {
+    @apply sticky z-20 -mx-4 border-t border-line-strong bg-surface px-4 py-3 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8;
+    bottom: calc(3.6rem + env(safe-area-inset-bottom));
+  }
+  @media (width >= 48rem) {
+    .action-bar {
+      bottom: 0;
+    }
+  }
+  /* <progress class="progress">: inline width styles would break the CSP. */
+  .progress {
+    @apply h-1 w-full appearance-none overflow-hidden border-0 bg-sunken;
+  }
+  .progress::-webkit-progress-bar {
+    background: var(--color-sunken);
+  }
+  .progress::-webkit-progress-value {
+    background: var(--color-accent);
+  }
+  .progress::-moz-progress-bar {
+    background: var(--color-accent);
+  }
+}
+
+.htmx-indicator { opacity: 0; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
+
+/* Static placeholders for HTMX-loaded blocks (no animation by design). */
+.skeleton {
+  background: var(--color-sunken);
+  border-radius: 2px;
+}

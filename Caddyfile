@@ -1,0 +1,13 @@
+# Used only with `docker compose --profile public up -d`.
+# Caddy obtains and renews Let's Encrypt certificates automatically.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:8080 {
+		# Large EPUB downloads: don't buffer, stream straight through.
+		flush_interval -1
+	}
+}

@@ -1,0 +1,30 @@
+# Developer tooling, fully containerised (nothing to install on the host but Docker).
+#
+#   docker compose -f compose.dev.yaml run --rm dev uv lock
+#   docker compose -f compose.dev.yaml run --rm dev uv run pytest
+#   docker compose -f compose.dev.yaml run --rm dev uv run ruff check .
+#   docker compose -f compose.dev.yaml run --rm dev uv run ruff format .
+#   docker compose -f compose.dev.yaml run --rm dev uv run mypy
+#
+# The virtualenv and uv cache live in named volumes, so the host's .venv (if any)
+# is never touched and runs are fast after the first one.
+
+name: kamome-dev
+
+services:
+  dev:
+    build:
+      context: .
+      target: dev
+    image: kamome:dev
+    working_dir: /app
+    volumes:
+      - .:/app
+      - venv:/opt/venv
+      - uv-cache:/opt/uv-cache
+    environment:
+      KAMOME_LOG_FORMAT: console
+
+volumes:
+  venv:
+  uv-cache:

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Thin wrapper around KCC's own CLI launcher (sets the multiprocessing start method).
+exec /opt/kcc/bin/python /opt/kcc/app/kcc-c2e.py "$@"

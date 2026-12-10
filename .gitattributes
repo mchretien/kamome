@@ -1,0 +1,6 @@
+# Force LF everywhere: shell scripts, Dockerfile heredocs and Caddyfile run in
+# Linux containers and break with CRLF (e.g. a Windows clone with autocrlf=true).
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary

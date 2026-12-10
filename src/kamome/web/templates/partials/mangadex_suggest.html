@@ -1,0 +1,41 @@
+{% from "_macros.html" import alert %}
+{% if error %}
+  {{ alert('error', t('error.' ~ error)) }}
+{% elif not suggestions %}
+  <p class="text-sm text-muted">{{ t('mangadex.no_results', title=title) }}</p>
+{% else %}
+  {% set first = suggestions[0] %}
+  {% if first.strong %}<p class="text-sm font-medium">{{ t('mangadex.is_it') }}</p>{% endif %}
+  <ul class="mt-2 divide-y divide-line">
+    {% for s in suggestions %}
+      <li class="flex items-center justify-between gap-3 py-2">
+        <div class="min-w-0 text-sm">
+          <p class="font-medium">{{ s.manga.title }}{% if s.manga.year %} <span class="text-muted">({{ s.manga.year }})</span>{% endif %}</p>
+          {% if s.manga.alt_titles %}<p class="truncate text-xs text-muted">{{ s.manga.alt_titles[:3]|join(' · ') }}</p>{% endif %}
+          <p class="text-xs text-muted">
+            {{ t('mangadex.match', n=(s.score * 100)|round|int) }}
+            {% if s.manga.last_volume %} · {{ t('mangadex.last_volume', n=s.manga.last_volume) }}{% endif %}
+            · <a class="underline" href="{{ s.manga.url }}" target="_blank" rel="noopener noreferrer">{{ t('mangadex.view') }}</a>
+          </p>
+        </div>
+        <form method="post" action="/manga/{{ manga_id }}/mangadex" class="shrink-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="mangadex" value="{{ s.manga.id }}"><input type="hidden" name="q" value="{{ q }}">
+          <button class="btn {{ 'btn-primary' if loop.first and s.strong else 'btn-ghost' }} btn-sm">{{ t('mangadex.confirm') }}</button>
+        </form>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}
+<div class="mt-4 grid gap-3 sm:grid-cols-2">
+  <form hx-get="/manga/{{ manga_id }}/mangadex/suggest" hx-target="#md-suggest" class="flex gap-2">
+    <input type="hidden" name="q" value="{{ q }}">
+    <input name="title" class="input flex-1 py-1.5" value="{{ title }}" aria-label="{{ t('mangadex.search_other') }}" placeholder="{{ t('mangadex.search_other') }}">
+    <button class="btn btn-ghost btn-sm">{{ t('search.button') }}</button>
+  </form>
+  <form method="post" action="/manga/{{ manga_id }}/mangadex" class="flex gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="q" value="{{ q }}">
+    <input name="mangadex" class="input flex-1 py-1.5" placeholder="{{ t('mangadex.paste') }}" aria-label="{{ t('mangadex.paste') }}">
+    <button class="btn btn-ghost btn-sm">{{ t('mangadex.use') }}</button>
+  </form>
+</div>

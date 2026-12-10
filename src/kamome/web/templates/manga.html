@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alert %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ manga.title if manga else t('manga.error_title') }} · kamome{% endblock %}
+{% block content %}
+{% if not manga %}
+  <section class="card">{{ alert('error', t('error.' ~ error)) }}</section>
+{% else %}
+{% set total = volumes.chapters()|length %}
+{% if q %}<a href="/search?q={{ q | urlencode }}" class="-mt-2 mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink">{{ icon('back', 'size-4') }}{{ t('manga.back_to_results') }}</a>{% endif %}
+
+<section class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 gap-y-4 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-x-7">
+  <div class="cover w-full sm:row-span-2">
+    {% if manga.thumbnail_url %}<img src="/img/suwayomi?path={{ manga.thumbnail_url | urlencode }}" alt="" class="size-full object-cover">{% endif %}
+  </div>
+  <div class="min-w-0 self-end sm:self-start">
+    <h1 class="page-title break-words">{{ manga.title }}</h1>
+    {% if manga.author %}<p class="mt-1 text-muted">{{ manga.author }}</p>{% endif %}
+    <div class="mt-3 flex flex-wrap gap-1.5">
+      <span class="badge badge-muted">{{ t('manga.status.' ~ manga.status) }}</span>
+      <span class="badge badge-muted">{{ t('manga.chapters_short', n=total) }}</span>
+      {% if manga.source %}<span class="badge badge-muted max-w-full truncate">{{ t('search.local_source') if manga.source.is_local else manga.source.display_name }}</span>{% endif %}
+    </div>
+  </div>
+  <div class="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
+    {% if manga.description %}
+      <details class="group text-sm text-muted">
+        <summary class="inline-flex cursor-pointer items-center gap-1 font-medium text-ink">{{ t('manga.description') }}{{ icon('chevron-down', 'size-4 group-open:rotate-180') }}</summary>
+        <p class="mt-2 max-w-2xl whitespace-pre-line leading-relaxed">{{ manga.description }}</p>
+      </details>
+    {% endif %}
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <form method="post" action="/manga/{{ manga.id }}/refresh?q={{ q | urlencode }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-ghost btn-sm">{{ icon('refresh', 'size-4') }}{{ t('manga.refresh') }}</button>
+      </form>
+    </div>
+    {% include "partials/subscribe.html" %}
+  </div>
+</section>
+{% if refresh_error %}<div class="mt-4">{{ alert('error', t('manga.refresh_failed', error=t('error.' ~ refresh_error))) }}</div>{% endif %}
+
+{% if selection %}
+<section class="mt-8 border-l-[3px] border-accent bg-accent-soft/60 px-4 py-4" aria-labelledby="request-title">
+  <h2 id="request-title" class="section-title">{{ t('request.title') }}</h2>
+  <div class="mt-2 flex flex-wrap gap-2">
+    {% if selection.volumes %}<span class="badge badge-info">{{ t('request.volumes', n=selection.volumes|join(', ')) }}</span>{% endif %}
+    {% if selection.chapters %}<span class="badge badge-info">{{ t('request.chapters', n=selection.chapters|join(', ')) }}</span>{% endif %}
+  </div>
+  {% if selection.not_found %}<div class="mt-3">{{ alert('error', t('request.not_found', items=selection.not_found|join(', '))) }}</div>{% endif %}
+  {% if parsed.volumes and not volumes.mapped %}<p class="mt-3 text-sm text-warn">{{ t('request.needs_mangadex') }}</p>{% endif %}
+  {% if (selection.volumes or selection.chapters) and not local_source %}
+  <form method="post" action="/manga/{{ manga.id }}/prepare" class="mt-4 flex flex-wrap items-center gap-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="q" value="{{ q }}">
+    {% for n in selection.volumes %}<input type="hidden" name="volume" value="{{ n }}">{% endfor %}
+    {% for n in selection.chapters %}<input type="hidden" name="chapter" value="{{ n }}">{% endfor %}
+    <button class="btn btn-primary">{{ icon('send', 'size-4') }}{{ t('request.confirm') }}</button>
+    <span class="text-xs text-muted">{{ t('request.confirm_help') }}</span>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="mt-10 border-t border-line pt-6" aria-labelledby="vol-title">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 id="vol-title" class="section-title text-lg">{{ t('volumes.title') }}</h2>
+      {% if local_source %}<div class="mt-2">{{ alert('warn', t('actions.local_unsupported')) }}</div>
+      {% else %}<p class="mt-1 text-sm text-muted">{{ t('actions.help') }}</p>{% endif %}
+    </div>
+  </div>
+
+  {% if not volumes.mapped %}<div class="mt-4 border-l-[3px] border-line-strong bg-sunken px-4 py-2.5 text-sm text-muted">{{ t('volumes.not_mapped') }}</div>{% endif %}
+
+  {% if volumes.volumes and not local_source %}
+  <form id="prepare-form" method="post" action="/manga/{{ manga.id }}/prepare">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="q" value="{{ q }}">
+  </form>
+  <div class="mt-4 flex flex-wrap items-center gap-2" data-volume-picker>
+    {# One tri-state box (all / some / none), lined up with the volume boxes;
+       it needs JavaScript, so it stays hidden without it. #}
+    <label class="mr-2 inline-flex cursor-pointer items-center gap-3 px-1 py-1.5 text-sm font-medium" data-pick-all-label hidden>
+      <input type="checkbox" class="size-4 shrink-0 accent-accent" data-pick-all>
+      {{ t('picker.all') }}
+    </label>
+    <div class="flex items-center gap-1 rounded-sm border border-line-strong bg-surface p-0.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
+      <label for="volume-range" class="sr-only">{{ t('picker.range_label') }}</label>
+      <input id="volume-range" type="text" name="volume_range" form="prepare-form" inputmode="numeric" maxlength="200" placeholder="{{ t('picker.placeholder') }}" class="w-28 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-muted/80" data-pick-range>
+      <button type="button" class="btn btn-xs bg-sunken text-ink hover:bg-line" data-pick="range">{{ t('picker.apply') }}</button>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="rows mt-4 border-t border-line-strong">
+    {% for v in volumes.volumes %}
+      {% set picked = selection and v.number in selection.volumes %}
+      <details class="group {{ 'bg-accent-soft/40' if picked }}" {% if picked %}open{% endif %}>
+        <summary class="flex cursor-pointer items-center gap-3 px-1 py-3 hover:bg-sunken">
+          {% if v.items and not local_source %}
+            <input type="checkbox" form="prepare-form" name="volume" value="{{ v.number }}" class="size-4 shrink-0 accent-accent" aria-label="{{ t('actions.select_volume', n=v.number) }}" {% if picked %}checked{% endif %}>
+          {% else %}<span class="size-4 shrink-0"></span>{% endif %}
+          <span class="font-semibold">{{ t('volumes.volume', n=v.number) }}</span>
+          <span class="ml-auto flex items-center gap-2 text-sm">
+            <span class="hidden text-muted sm:inline">{{ t('volumes.packaged') if v.packaged else t('volumes.count', n=v.chapters|length) }}</span>
+            {% if v.status == 'complete' %}<span class="badge badge-ok">{{ t('volumes.status.complete') }}</span>
+            {% elif v.status == 'incomplete' %}<span class="badge badge-warn">{{ t('volumes.status.incomplete') }}</span>
+            {% else %}<span class="badge badge-muted">{{ t('volumes.status.unavailable') }}</span>{% endif %}
+            {{ icon('chevron-down', 'size-4 text-muted group-open:rotate-180') }}
+          </span>
+        </summary>
+        <div class="border-t border-line pb-3 pl-8 pr-1">
+          {% if v.missing %}<p class="mt-3 text-sm text-warn">{{ t('volumes.missing', n=v.missing|join(', ')) }}</p>{% endif %}
+          {% if v.unsure %}<p class="mt-3 text-sm text-warn">{{ t('volumes.unsure', n=v.unsure_labels|join(', ')) }}</p>{% endif %}
+          {% if v.unnumbered_extras %}<p class="mt-2 text-xs text-muted">{{ t('volumes.extras', n=v.unnumbered_extras) }}</p>{% endif %}
+          {% if v.packaged %}
+            {% set p = v.packaged.preferred %}
+            <p class="mt-3 flex items-center justify-between gap-3 text-sm">
+              <span>{{ p.name }}<span class="ml-1 text-muted">· {{ t('volumes.packaged_help') }}</span></span>
+              {% if p.downloaded %}<span class="badge badge-ok">{{ t('volumes.downloaded') }}</span>{% endif %}
+            </p>
+          {% endif %}
+          {% if v.chapters %}
+            <ul class="mt-1 divide-y divide-line text-sm">
+              {% for e in v.chapters %}{% include "partials/chapter_row.html" %}{% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      </details>
+    {% endfor %}
+
+    {% if volumes.loose %}
+      <details class="group" {% if not volumes.mapped or (selection and selection.chapters) %}open{% endif %}>
+        <summary class="flex cursor-pointer items-center gap-3 px-1 py-3 hover:bg-sunken">
+          <span class="size-4 shrink-0"></span>
+          <span class="font-semibold">{{ t('volumes.loose') }}</span>
+          <span class="ml-auto flex items-center gap-2 text-sm text-muted">{{ t('volumes.count', n=volumes.loose|length) }}{{ icon('chevron-down', 'size-4 group-open:rotate-180') }}</span>
+        </summary>
+        <div class="border-t border-line pb-3 pl-8 pr-1">
+          {% if volumes.mapped %}<p class="mt-3 text-xs text-muted">{{ t('volumes.loose_help') }}</p>{% endif %}
+          <ul class="mt-1 divide-y divide-line text-sm">
+            {% for lc in volumes.loose %}{% set e = lc.entry %}{% set reason = lc.reason %}{% include "partials/chapter_row.html" %}{% endfor %}
+          </ul>
+        </div>
+      </details>
+    {% endif %}
+    {% if not total %}<p class="py-6 text-sm text-muted">{{ t('volumes.empty') }}</p>{% endif %}
+  </div>
+
+  {% if volumes.volumes and not local_source %}
+  <div class="action-bar mt-6 flex items-center justify-between gap-3">
+    <span class="min-w-0 text-xs text-muted sm:text-sm" data-pick-count data-template="{{ t('picker.count') }}" data-empty="{{ t('picker.none_selected') }}" aria-live="polite">{{ t('picker.none_selected') }}</span>
+    <button form="prepare-form" class="btn btn-primary">{{ icon('send', 'size-4') }}{{ t('actions.prepare_volumes') }}</button>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card mt-10" aria-labelledby="md-title">
+  <h2 id="md-title" class="section-title">{{ t('mangadex.title') }}</h2>
+  {% if md_error %}<div class="mt-3">{{ alert('error', t('error.' ~ md_error)) }}</div>{% endif %}
+  {% if lookup.link %}
+    <p class="mt-2 text-sm">{{ t('mangadex.linked_to') }}
+      <a class="inline-flex items-center gap-1 font-medium text-accent hover:underline" href="https://mangadex.org/title/{{ lookup.link.mangadex_id }}" target="_blank" rel="noopener noreferrer">{{ lookup.link.title or lookup.link.mangadex_id }}{{ icon('external', 'size-3.5') }}</a>
+    </p>
+    {% if lookup.link.chapter_numbers_reset %}<div class="mt-3">{{ alert('error', t('mangadex.numbers_reset')) }}</div>{% endif %}
+    {% if lookup.error %}<div class="mt-3">{{ alert('error', t('error.' ~ lookup.error)) }}</div>{% endif %}
+    {% if lookup.stale %}<p class="mt-2 text-xs text-warn">{{ t('mangadex.stale') }}</p>{% endif %}
+    <div class="mt-3 flex flex-wrap gap-2">
+      <form method="post" action="/manga/{{ manga.id }}/mangadex/refresh">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="q" value="{{ q }}">
+        <button class="btn btn-ghost btn-sm">{{ icon('refresh', 'size-4') }}{{ t('mangadex.refresh') }}</button>
+      </form>
+      <form method="post" action="/manga/{{ manga.id }}/mangadex/remove">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="q" value="{{ q }}">
+        <button class="btn btn-quiet btn-sm">{{ t('mangadex.unlink') }}</button>
+      </form>
+    </div>
+    <details class="group mt-3">
+      <summary class="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-accent">{{ t('mangadex.change') }}{{ icon('chevron-down', 'size-4 group-open:rotate-180') }}</summary>
+      <div id="md-suggest" class="mt-3" hx-get="/manga/{{ manga.id }}/mangadex/suggest?title={{ manga.title | urlencode }}&q={{ q | urlencode }}" hx-trigger="toggle from:closest details once">
+        <p class="text-sm text-muted">{{ t('mangadex.searching') }}</p>
+      </div>
+    </details>
+  {% else %}
+    <p class="mt-2 text-sm text-muted">{{ t('mangadex.explain') }}</p>
+    <div id="md-suggest" class="mt-3" hx-get="/manga/{{ manga.id }}/mangadex/suggest?title={{ manga.title | urlencode }}&q={{ q | urlencode }}" hx-trigger="load">
+      <p class="text-sm text-muted">{{ t('mangadex.searching') }}</p>
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

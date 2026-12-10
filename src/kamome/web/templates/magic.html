@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alert %}
+{% block title %}{{ t('magic.title') }} · kamome{% endblock %}
+{% from "_icons.html" import bird %}
+{% block content %}
+<div class="mx-auto mb-6 max-w-sm pt-4 md:pt-12">{{ bird('w-14 text-mascot') }}</div>
+<section class="mx-auto max-w-sm">
+  <h1 class="page-title">{{ t('magic.title') }}</h1>
+  {% if valid %}
+    <p class="mt-2 text-sm text-muted">{{ t('magic.confirm_help') }}</p>
+    <form method="post" action="/auth/magic/{{ token }}" class="mt-5">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-primary w-full">{{ t('magic.confirm') }}</button>
+    </form>
+  {% else %}
+    <div class="mt-4">{{ alert('error', t('error.magic.invalid')) }}</div>
+    <a href="/login" class="btn btn-ghost mt-5 w-full">{{ t('magic.back') }}</a>
+  {% endif %}
+</section>
+{% endblock %}

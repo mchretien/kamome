@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alert %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ (q ~ ' · ') if q }}kamome{% endblock %}
+{% block content %}
+{% if not q %}
+<h1 class="page-title">{{ t('home.title') }}</h1>
+<p class="page-lead max-w-2xl">{{ t('home.lead') }}</p>
+{% include "partials/search_form.html" %}
+{% include "partials/history_block.html" %}
+<section class="card mt-8">
+  <h2 class="th">{{ t('search.examples_title') }}</h2>
+  <ul class="mt-3 flex flex-wrap gap-2 text-sm">
+    {% for ex in [t('search.example_1'), t('search.example_2'), t('search.example_3'), t('search.example_4'), t('search.example_5')] %}
+      <li><a class="chip font-mono text-[13px]" href="/search?q={{ ex | urlencode }}">{{ ex }}</a></li>
+    {% endfor %}
+  </ul>
+  <p class="mt-4 text-sm text-muted">{{ t('search.examples_help') }}</p>
+</section>
+{% else %}
+{% set autofocus = false %}
+<div class="-mt-5 max-w-3xl">{% include "partials/search_form.html" %}</div>
+{% if parsed.title %}
+  <p class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+    <span class="text-muted">{{ t('search.understood') }}</span>
+    <span class="chip font-medium text-ink">{{ parsed.title }}</span>
+    {% if parsed.volumes %}<span class="badge badge-info">{{ t('search.volumes', n=parsed.volumes|join(', ')) }}</span>{% endif %}
+    {% if parsed.chapters %}<span class="badge badge-info">{{ t('search.chapters', n=parsed.chapters|join(', ')) }}</span>{% endif %}
+    {% if parsed.latest_chapter %}<span class="badge badge-info">{{ t('search.latest') }}</span>{% endif %}
+  </p>
+{% else %}
+  <div class="mt-4">{{ alert('error', t('search.no_title')) }}</div>
+{% endif %}
+
+{% if error %}
+  <div class="mt-6">{{ alert('error', t('error.' ~ error)) }}</div>
+{% elif parsed.title and not sources and not other_sources %}
+  <div class="mt-6">{{ alert('error', t('search.no_sources')) }}</div>
+  <p class="mt-2 text-sm"><a class="font-medium text-accent hover:underline" href="/onboarding/sources">{{ t('search.go_sources') }}</a></p>
+{% endif %}
+
+{% macro source_block(source, trigger, order) -%}
+    <section aria-labelledby="src-{{ source.id }}" class="border-t border-line pt-4" data-source data-order="{{ order }}">
+      <h2 id="src-{{ source.id }}" class="flex items-center gap-2 font-sans text-sm font-semibold">
+        {% if source.icon_url %}<img src="/img/suwayomi?path={{ source.icon_url | urlencode }}" alt="" class="size-5 rounded-xs" loading="lazy">{% else %}{{ icon('server', 'size-5 text-muted') }}{% endif %}
+        {{ t('search.local_source') if source.is_local else source.display_name }}
+        {% if not source.is_local %}<span class="badge badge-muted uppercase">{{ source.lang }}</span>{% endif %}
+        <span class="ml-auto font-normal tabular-nums text-muted" data-count-label data-template="{{ t('search.results_count') }}" data-template-one="{{ t('search.results_count_one') }}" hidden></span>
+      </h2>
+      <div class="mt-3" hx-get="/search/source/{{ source.id }}?q={{ q | urlencode }}" hx-trigger="{{ trigger }}" hx-swap="innerHTML">
+        <p class="sr-only">{{ t('search.loading') }}</p>
+        <div class="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6" aria-hidden="true">
+          {% for i in range(6) %}<div class="{{ 'hidden sm:block' if i == 3 else ('hidden lg:block' if i > 3 else '') }}"><div class="skeleton aspect-[2/3]"></div><div class="skeleton mt-2 h-3 w-3/4"></div></div>{% endfor %}
+        </div>
+      </div>
+    </section>
+{%- endmacro %}
+{% macro empty_group(id) -%}
+<details id="{{ id }}" class="group mt-10 border-t border-line pt-4" hidden>
+  <summary class="flex cursor-pointer items-center justify-between gap-2 text-sm font-medium text-muted">
+    <span data-empty-count data-template="{{ t('search.empty_sources') }}"></span>
+    {{ icon('chevron-down', 'size-4 group-open:rotate-180') }}
+  </summary>
+  <div class="mt-5 space-y-8" data-empty-list></div>
+</details>
+{%- endmacro %}
+{# Sources move up as their results arrive (most results first); the empty
+   ones are folded into one line at the bottom (static/js/search.js). #}
+<div class="mt-8 space-y-10" data-source-list="#empty-main">
+  {% for source in sources %}{{ source_block(source, 'load', loop.index0) }}{% endfor %}
+</div>
+{% if sources and parsed.title and not error %}{{ empty_group('empty-main') }}{% endif %}
+{% if other_sources and parsed.title and not error %}
+<details class="group mt-10 border-t border-line pt-4">
+  <summary class="flex cursor-pointer items-center justify-between gap-2 text-sm font-medium">
+    {{ t('search.other_languages', n=other_sources|length, lang=preferred|upper) }}
+    {{ icon('chevron-down', 'size-4 text-muted group-open:rotate-180') }}
+  </summary>
+  <div class="mt-5 space-y-8" data-source-list="#empty-other">
+    {% for source in other_sources %}{{ source_block(source, 'toggle once from:closest details', loop.index0) }}{% endfor %}
+  </div>
+  {{ empty_group('empty-other') }}
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

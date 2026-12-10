@@ -1,0 +1,15 @@
+.git
+.github
+.venv
+data
+docs
+tests
+**/__pycache__
+**/*.pyc
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.env
+*.md
+!README.md
+src/kamome/web/static/css/app.css

@@ -1,0 +1,21 @@
+<div id="home-active" {% if polling %}hx-get="/home/active" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+{% if active %}
+<section class="mt-10" aria-labelledby="h-active">
+  <h2 id="h-active" class="section-title">{{ t('home.in_progress') }}</h2>
+  <ul class="rows mt-3 border-t border-line-strong">
+    {% for job in active %}
+    <li><a href="/activity/{{ job.id }}" class="row-link">
+      <span class="cover w-8">{% if job.thumbnail_url %}<img src="/img/suwayomi?path={{ job.thumbnail_url | urlencode }}" alt="" class="size-full object-cover" loading="lazy">{% endif %}</span>
+      <span class="min-w-0 flex-1">
+        <span class="flex items-baseline justify-between gap-3">
+          <span class="truncate font-medium">{{ job.title }}</span>
+          <span class="shrink-0 text-xs text-muted tabular-nums">{{ t('job.step.' ~ job.step) if job.status == 'running' and job.step else t('job.status.' ~ job.status) }}{% if job.status == 'running' %} · {{ job.progress }}%{% endif %}</span>
+        </span>
+        <progress class="progress mt-2" max="100" value="{{ job.progress if job.status == 'running' else 0 }}">{{ job.progress }}%</progress>
+      </span>
+    </a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+</div>

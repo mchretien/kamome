@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ t('security.title') }} · kamome{% endblock %}
+{% block width %}max-w-3xl{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ t('security.title') }}</h1>
+<p class="page-lead">{{ t('security.lead') }}</p>
+
+<section class="card mt-6" data-passkey-scope>
+  <h2 class="section-title">{{ t('security.add_title') }}</h2>
+  <p class="mt-1 text-sm text-muted">{{ t('security.add_help') }}</p>
+  <div class="mt-4 flex flex-col gap-3 sm:flex-row">
+    <input id="new-passkey-name" class="input" maxlength="100" placeholder="{{ t('passkey.name_placeholder') }}"
+           aria-label="{{ t('passkey.name_label') }}">
+    <button class="btn btn-primary shrink-0" data-passkey="register" data-name-input="#new-passkey-name"
+            data-msg-unsupported="{{ t('passkey.unsupported') }}" data-msg-cancelled="{{ t('passkey.cancelled') }}">
+      {{ t('security.add_button') }}
+    </button>
+  </div>
+  <p data-passkey-error hidden class="mt-3 border-l-[3px] border-err bg-err-soft px-4 py-2.5 text-sm text-err" role="alert"></p>
+</section>
+
+<section class="card mt-10">
+  <h2 class="section-title">{{ t('security.list_title') }}</h2>
+  {% include "partials/passkeys.html" %}
+</section>
+{% endblock %}

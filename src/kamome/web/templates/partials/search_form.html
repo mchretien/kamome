@@ -1,0 +1,10 @@
+{% from "_icons.html" import icon %}
+<form method="get" action="/search" class="mt-5 flex gap-2" role="search">
+  <label for="q" class="sr-only">{{ t('search.label') }}</label>
+  <div class="relative flex-1">
+    <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted">{{ icon('search', 'size-[18px]') }}</span>
+    <input id="q" name="q" type="search" class="input h-11 pl-10" value="{{ q or '' }}" maxlength="300"
+           placeholder="{{ t('search.placeholder') }}" autocomplete="off" enterkeyhint="search" required list="search-history" hx-get="/history/suggest" hx-trigger="focus once" hx-target="#search-history" hx-swap="innerHTML" {% if autofocus is not defined or autofocus %}autofocus{% endif %}>
+  </div>
+  <button class="btn btn-primary h-11 px-4"><span class="hidden sm:inline">{{ t('search.button') }}</span><span class="sm:hidden">{{ icon('search') }}<span class="sr-only">{{ t('search.button') }}</span></span></button>
+</form>

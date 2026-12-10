@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title }} · kamome{% endblock %}
+{% from "_icons.html" import icon %}
+{% block width %}max-w-3xl{% endblock %}
+{% block content %}
+<a class="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink" href="/activity">{{ icon('back', 'size-4') }}{{ t('activity.title') }}</a>
+<div class="mt-4">{% include "partials/job_detail.html" %}</div>
+{% endblock %}

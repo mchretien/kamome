@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alert, env_badge %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ t('prefs.title') }} · kamome{% endblock %}
+{% block width %}max-w-3xl{% endblock %}
+{% block content %}
+<a href="/settings" class="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink">{{ icon('back', 'size-4') }}{{ t('settings.title') }}</a>
+<h1 class="mt-3 page-title">{{ t('prefs.title') }}</h1>
+<section class="card mt-6" aria-labelledby="theme-title">
+  <h2 id="theme-title" class="section-title">{{ t('prefs.theme') }}</h2>
+  <div class="mt-3 inline-flex divide-x divide-line-strong rounded-sm border border-line-strong" role="group" aria-labelledby="theme-title">
+    {% for mode, ic in [('system', 'monitor'), ('light', 'sun'), ('dark', 'moon')] %}
+      <a href="/theme/{{ mode }}?next=/settings/preferences" class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium {{ 'bg-accent-soft text-accent' if theme == mode else 'text-muted hover:bg-sunken hover:text-ink' }}" {% if theme == mode %}aria-current="true"{% endif %}>{{ icon(ic, 'size-4') }}{{ t('prefs.theme.' ~ mode) }}</a>
+    {% endfor %}
+  </div>
+</section>
+{% if saved %}<div class="mt-4">{{ alert('ok', t('prefs.saved')) }}</div>{% endif %}
+{% if errors.get('form') %}<div class="mt-4">{{ alert('error', t('error.' ~ errors['form'])) }}</div>{% endif %}
+{% set f = form or {} %}
+<form method="post" action="/settings/preferences" class="card mt-8 space-y-6">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  {% set r = values['chapters.preferred_lang'] %}
+  {% set current_lang = f.get('preferred_lang', r.value) %}
+  <div>
+    <label for="preferred_lang" class="label">{{ t('prefs.lang') }}{% if r.managed_by_env %}{{ env_badge(t) }}{% endif %}</label>
+    <select id="preferred_lang" name="preferred_lang" class="input" {% if r.managed_by_env %}disabled{% endif %}>
+      <option value="" {% if not current_lang %}selected{% endif %}>{{ t('prefs.lang_all') }}</option>
+      {% for code in languages %}<option value="{{ code }}" {% if code == current_lang %}selected{% endif %}>{{ code | upper }}</option>{% endfor %}
+    </select>
+    {% if errors.get('preferred_lang') %}<p class="mt-1 text-sm text-err">{{ t('error.' ~ errors['preferred_lang']) }}</p>{% endif %}
+    <p class="mt-1 text-xs text-muted">{{ t('prefs.lang_help') }}</p>
+  </div>
+
+  {% set r = values['subscriptions.interval_minutes'] %}
+  <div>
+    <label for="interval" class="label">{{ t('subs.interval') }}{% if r.managed_by_env %}{{ env_badge(t) }}{% endif %}</label>
+    <input id="interval" name="interval" type="number" min="{{ min_interval }}" max="{{ max_interval }}" class="input w-40" value="{{ f.get('interval', r.value) }}" {% if r.managed_by_env %}disabled{% endif %}>
+    {% if errors.get('interval') %}<p class="mt-1 text-sm text-err">{{ t('error.' ~ errors['interval'], n=min_interval) }}</p>{% endif %}
+    <p class="mt-1 text-xs text-muted">{{ t('subs.interval_help', n=min_interval) }}</p>
+  </div>
+
+  {% set r = values['library.retention_days'] %}
+  <div>
+    <label for="retention_days" class="label">{{ t('prefs.retention') }}{% if r.managed_by_env %}{{ env_badge(t) }}{% endif %}</label>
+    <input id="retention_days" name="retention_days" type="number" min="0" max="{{ max_retention }}" class="input w-40" value="{{ f.get('retention_days', r.value) }}" {% if r.managed_by_env %}disabled{% endif %}>
+    {% if errors.get('retention_days') %}<p class="mt-1 text-sm text-err">{{ t('error.' ~ errors['retention_days']) }}</p>{% endif %}
+    <p class="mt-1 text-xs text-muted">{{ t('prefs.retention_help') }}</p>
+  </div>
+
+  {% set r = values['notify.kindle_sent'] %}
+  {% set on = (f.get('notify_kindle_sent') == '1') if form else r.value %}
+  <label class="flex items-start gap-3">
+    <input type="checkbox" name="notify_kindle_sent" value="1" class="mt-1 size-4 accent-accent" {% if on %}checked{% endif %} {% if r.managed_by_env %}disabled{% endif %}>
+    <span><span class="font-medium">{{ t('prefs.notify_kindle') }}</span>{% if r.managed_by_env %}{{ env_badge(t) }}{% endif %}
+      <span class="block text-xs text-muted">{{ t('prefs.notify_kindle_help') }}</span></span>
+  </label>
+
+  <button class="btn btn-primary">{{ t('prefs.save') }}</button>
+</form>
+<p class="mt-4 text-xs text-muted">{{ t('prefs.elsewhere') }}</p>
+{% endblock %}

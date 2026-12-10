@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alert %}
+{% from "_icons.html" import icon, bird %}
+{% block title %}{{ t('subs.title') }} · kamome{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="page-title">{{ t('subs.title') }}</h1>
+    <p class="page-lead">{{ t('subs.lead') }}</p>
+  </div>
+  {% if views %}
+  <form method="post" action="/subscriptions/check">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-ghost btn-sm">{{ icon('refresh', 'size-4') }}{{ t('subs.check_now') }}</button>
+  </form>
+  {% endif %}
+</div>
+{% if request.query_params.get('checking') %}<div class="mt-5">{{ alert('ok', t('subs.checking')) }}</div>{% endif %}
+{% if request.query_params.get('saved') %}<div class="mt-5">{{ alert('ok', t('subs.saved')) }}</div>{% endif %}
+{% if not mail_ready %}<div class="mt-5">{{ alert('warn', t('subs.dropbox_not_ready' if kobo else 'subs.mail_not_ready')) }}</div>{% endif %}
+
+{% if not views %}
+  <section class="mt-8 flex flex-col items-start border-t border-line pt-8">
+    {{ bird('w-20 text-mascot') }}
+    <p class="mt-4 max-w-sm text-sm text-muted">{{ t('subs.empty') }}</p>
+    <a href="/search" class="btn btn-primary mt-4">{{ icon('search', 'size-4') }}{{ t('home.title') }}</a>
+  </section>
+{% else %}
+{% set cols = 'md:grid-cols-[minmax(0,1fr)_6.5rem_minmax(0,14rem)_auto]' %}
+<div class="thead mt-6 {{ cols }}"><span class="th">{{ t('subs.col_series') }}</span><span class="th">{{ t('home.col_status') }}</span><span class="th">{{ t('subs.col_checks') }}</span><span class="th text-right">{{ t('activity.col_actions') }}</span></div>
+<ul class="rows rows-top mt-6 md:mt-0">
+  {% for v in views %}
+  {% set s = v.sub %}
+  <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 md:grid {{ cols }}">
+    <div class="flex min-w-0 flex-1 basis-full items-center gap-3 md:basis-auto">
+      <a href="/manga/{{ s.manga_id }}" class="cover w-9" tabindex="-1" aria-hidden="true">{% if s.thumbnail_url %}<img src="/img/suwayomi?path={{ s.thumbnail_url | urlencode }}" alt="" class="size-full object-cover" loading="lazy">{% endif %}</a>
+      <div class="min-w-0">
+        <a href="/manga/{{ s.manga_id }}" class="block truncate font-medium hover:text-accent">{{ s.manga_title }}</a>
+        <p class="text-sm {{ '' if v.last_number else 'text-muted' }}">{% if v.last_number %}{{ t('subs.last_delivered', n=v.last_number, at=v.last_at | when) }}{% else %}{{ t('subs.none_delivered') }}{% endif %}</p>
+        {% if s.last_error %}<p class="text-xs text-warn">{{ t('subs.error.' ~ s.last_error) if s.last_error.startswith('subscription.') else t('subs.check_error', error=t('error.' ~ s.last_error)) }}</p>{% endif %}
+        {% if v.failed %}<p class="text-xs text-err">{{ t('subs.failed', n=v.failed) }} <a href="/activity" class="font-medium underline">{{ t('nav.activity') }}</a></p>{% endif %}
+      </div>
+    </div>
+    <div class="pl-12 md:pl-0">
+      {% if s.status == 'paused' %}<span class="badge badge-muted">{{ t('subs.paused') }}</span>
+      {% elif s.last_error %}<span class="badge badge-warn">{{ t('subs.problem') }}</span>
+      {% else %}<span class="badge badge-ok">{{ t('subs.active') }}</span>{% endif %}
+    </div>
+    <div class="min-w-0 text-xs text-muted">
+      {% if s.status == 'active' and s.next_check_at %}<p>{{ t('subs.next_check', at=s.next_check_at | when) }}</p>{% endif %}
+      {% if s.last_checked_at %}<p>{{ t('subs.last_check', at=s.last_checked_at | when) }}</p>{% endif %}
+      {% if v.pending %}<p>{{ t('subs.pending', n=v.pending) }}</p>{% endif %}
+    </div>
+    <div class="ml-auto flex items-center justify-end gap-2">
+      <form method="post" action="/subscriptions/{{ s.id }}/{{ 'resume' if s.status == 'paused' else 'pause' }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-ghost btn-xs">{{ icon('play' if s.status == 'paused' else 'pause', 'size-3.5') }}{{ t('subs.resume') if s.status == 'paused' else t('subs.pause') }}</button>
+      </form>
+      <details class="relative">
+        <summary class="btn btn-quiet btn-xs cursor-pointer">{{ t('subs.unsubscribe') }}</summary>
+        <form method="post" action="/subscriptions/{{ s.id }}/delete" class="absolute right-0 z-10 mt-1 w-max border border-line-strong bg-surface p-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-danger btn-sm">{{ t('subs.unsubscribe_confirm') }}</button>
+        </form>
+      </details>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<section class="card mt-12" aria-labelledby="subs-settings">
+  <h2 id="subs-settings" class="section-title">{{ t('subs.settings') }}</h2>
+  <form method="post" action="/subscriptions/interval" class="mt-4 flex flex-wrap items-end gap-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="text-sm">
+      <span class="label">{{ t('subs.interval') }}</span>
+      <input type="number" name="minutes" min="{{ min_interval }}" max="10080" value="{{ interval }}" class="input w-36">
+    </label>
+    <button class="btn btn-primary">{{ t('subs.save') }}</button>
+  </form>
+  <p class="mt-2 text-xs text-muted">{{ t('subs.interval_help', n=min_interval) }}</p>
+  <p class="mt-3 flex items-center gap-2 text-sm {{ 'text-muted' if notify_ready else 'text-warn' }}">{{ icon('mail', 'size-4') }}{{ t('subs.notify_ready') if notify_ready else t('subs.notify_missing') }}</p>
+</section>
+{% endblock %}

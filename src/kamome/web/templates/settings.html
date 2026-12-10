@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ t('settings.title') }} · kamome{% endblock %}
+{% block width %}max-w-3xl{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ t('settings.title') }}</h1>
+{% set lang_pref = values['chapters.preferred_lang'].value %}
+{% set kobo = values['reader.kind'].value == 'kobo' %}
+{% set reader_detail = ('Kobo · ' ~ t('settings.profile_detail', p=values['kobo.profile'].value)) if kobo else ((values['kindle.email'].value or t('summary.missing')) ~ ' · ' ~ t('settings.profile_detail', p=values['kindle.profile'].value)) %}
+{% set dropbox_detail = values['dropbox.account'].value if values['dropbox.refresh_token'].is_set else t('summary.dropbox_usb') %}
+<ul class="rows mt-6 border-t border-line-strong">
+  {% for href, key, ic, detail in [
+      ('/onboarding/kindle', 'wizard.step.kindle', 'tablet', reader_detail),
+  ] + ([('/onboarding/dropbox', 'wizard.step.dropbox', 'send', dropbox_detail)] if kobo else []) + [
+      ('/onboarding/smtp', 'wizard.step.smtp', 'mail', (values['smtp.host'].value or t('summary.missing')) ~ ' · ' ~ t('settings.threshold_detail', n=values['mail.max_attachment_mb'].value)),
+      ('/onboarding/sources', 'wizard.step.sources', 'server', values['sources.repo_url'].value or t('summary.missing')),
+      ('/settings/preferences', 'prefs.title', 'sliders', t('settings.prefs_detail', lang=(lang_pref | upper) if lang_pref else t('prefs.lang_all'))),
+      ('/subscriptions', 'nav.subscriptions', 'bell', t('settings.subscriptions_detail', n=values['subscriptions.interval_minutes'].value)),
+      ('/settings/security', 'nav.security', 'key', t('settings.security_detail')),
+  ] %}
+    <li><a href="{{ href }}" class="row-link gap-4 py-3.5">
+      {{ icon(ic, 'size-5 text-muted') }}
+      <span class="min-w-0 flex-1">
+        <span class="block font-medium">{{ t(key) }}</span>
+        <span class="block truncate text-sm text-muted">{{ detail }}</span>
+      </span>
+      {{ icon('chevron', 'size-4 text-muted') }}
+    </a></li>
+  {% endfor %}
+</ul>
+<div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+  <a href="/onboarding/kindle" class="text-sm font-medium text-accent hover:underline">{{ t('settings.rerun_wizard') }}</a>
+  <form method="post" action="/logout">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-ghost btn-sm">{{ icon('logout', 'size-4') }}{{ t('nav.logout') }}</button>
+  </form>
+</div>
+{% endblock %}

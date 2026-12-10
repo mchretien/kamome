@@ -1,0 +1,13 @@
+{% from "_icons.html" import icon %}
+<ol class="mb-8 flex gap-5 border-b border-line" aria-label="{{ t('wizard.progress') }}">
+  {% for s in steps %}
+    {% set done = loop.index0 < steps.index(step) %}
+    {% set here = s == step %}
+    <li class="shrink-0">
+      <a href="/onboarding/{{ s }}" class="-mb-px flex items-center gap-2 border-b-2 py-2.5 text-sm {{ 'border-accent font-semibold text-ink' if here else ('border-transparent text-ink hover:border-line-strong' if done else 'border-transparent text-muted hover:border-line-strong') }}" {% if here %}aria-current="step"{% endif %}>
+        <span class="grid size-5 shrink-0 place-items-center rounded-xs text-[11px] font-semibold tabular-nums {{ 'bg-accent text-on-accent' if here else ('bg-ok-soft text-ok' if done else 'bg-sunken text-muted') }}">{% if done %}{{ icon('check', 'size-3.5') }}{% else %}{{ loop.index }}{% endif %}</span>
+        <span class="{{ '' if here else 'hidden sm:inline' }}">{{ t('wizard.step.' ~ s) }}</span>
+      </a>
+    </li>
+  {% endfor %}
+</ol>
