@@ -603,5 +603,21 @@
   "job.dropbox_removed": "Place libérée dans Dropbox : « {file} » retiré.",
   "notify.kobo_sent.title": "Bientôt sur votre Kobo : {title}",
   "notify.kobo_sent.body": "« {title} » vient d'être déposé dans votre Dropbox ({mb} Mo).\n\nLa Kobo le téléchargera à sa prochaine synchronisation (Wi-Fi activé).\n\n— kamome",
-  "subs.dropbox_not_ready": "Dropbox n'est pas relié : les nouveaux chapitres iront seulement dans la Bibliothèque."
+  "subs.dropbox_not_ready": "Dropbox n'est pas relié : les nouveaux chapitres iront seulement dans la Bibliothèque.",
+  "overrides.title": "Tomes définis à la main",
+  "overrides.explain": "Si MangaDex ne range pas encore certains chapitres dans un tome, indiquez-les vous-même. Votre saisie passe avant MangaDex, pour ce manga uniquement.",
+  "overrides.badge": "à la main",
+  "overrides.range": "chapitres {first} à {last}",
+  "overrides.volume": "Tome",
+  "overrides.first": "Du chapitre",
+  "overrides.last": "au chapitre",
+  "overrides.save": "Enregistrer",
+  "overrides.remove": "Retirer",
+  "overrides.remove_n": "Retirer le tome {n} défini à la main",
+  "overrides.help": "Bornes incluses. Un tome déjà défini est remplacé. Les chapitres décimaux (405.5) compris entre les bornes sont rangés aussi.",
+  "error.overrides.invalid": "Saisissez des numéros valides pour le tome et les deux chapitres.",
+  "error.overrides.order": "Le premier chapitre doit être inférieur ou égal au dernier.",
+  "error.overrides.too_long": "Plage trop longue : un tome ne peut pas dépasser 1000 chapitres. Vérifiez la saisie.",
+  "error.overrides.overlap": "Ces chapitres sont déjà rangés dans un autre tome défini à la main.",
+  "error.overrides.too_many": "Trop de tomes définis à la main pour ce manga."
 }

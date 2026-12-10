@@ -603,5 +603,21 @@
   "job.dropbox_removed": "Freed space in Dropbox: \"{file}\" removed.",
   "notify.kobo_sent.title": "Coming to your Kobo: {title}",
   "notify.kobo_sent.body": "\"{title}\" has just been put in your Dropbox ({mb} MB).\n\nThe Kobo will download it at its next sync (Wi-Fi on).\n\n— kamome",
-  "subs.dropbox_not_ready": "Dropbox isn't linked: new chapters will only go to the Library."
+  "subs.dropbox_not_ready": "Dropbox isn't linked: new chapters will only go to the Library.",
+  "overrides.title": "Volumes defined by hand",
+  "overrides.explain": "If MangaDex does not place some chapters in a volume yet, enter them yourself. What you enter takes precedence over MangaDex, for this manga only.",
+  "overrides.badge": "by hand",
+  "overrides.range": "chapters {first} to {last}",
+  "overrides.volume": "Volume",
+  "overrides.first": "From chapter",
+  "overrides.last": "to chapter",
+  "overrides.save": "Save",
+  "overrides.remove": "Remove",
+  "overrides.remove_n": "Remove volume {n} defined by hand",
+  "overrides.help": "Both ends included. A volume already defined is replaced. Decimal chapters (405.5) between the ends are placed too.",
+  "error.overrides.invalid": "Enter valid numbers for the volume and both chapters.",
+  "error.overrides.order": "The first chapter must be lower than or equal to the last one.",
+  "error.overrides.too_long": "Range too long: a volume cannot exceed 1000 chapters. Check what you entered.",
+  "error.overrides.overlap": "These chapters are already in another volume defined by hand.",
+  "error.overrides.too_many": "Too many volumes defined by hand for this manga."
 }

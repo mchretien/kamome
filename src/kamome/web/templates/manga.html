@@ -102,6 +102,7 @@
             <input type="checkbox" form="prepare-form" name="volume" value="{{ v.number }}" class="size-4 shrink-0 accent-accent" aria-label="{{ t('actions.select_volume', n=v.number) }}" {% if picked %}checked{% endif %}>
           {% else %}<span class="size-4 shrink-0"></span>{% endif %}
           <span class="font-semibold">{{ t('volumes.volume', n=v.number) }}</span>
+          {% if v.manual %}<span class="badge badge-info">{{ t('overrides.badge') }}</span>{% endif %}
           <span class="ml-auto flex items-center gap-2 text-sm">
             <span class="hidden text-muted sm:inline">{{ t('volumes.packaged') if v.packaged else t('volumes.count', n=v.chapters|length) }}</span>
             {% if v.status == 'complete' %}<span class="badge badge-ok">{{ t('volumes.status.complete') }}</span>
@@ -154,6 +155,38 @@
     <button form="prepare-form" class="btn btn-primary">{{ icon('send', 'size-4') }}{{ t('actions.prepare_volumes') }}</button>
   </div>
   {% endif %}
+</section>
+
+<section id="manual-volumes" class="card mt-10" aria-labelledby="ov-title">
+  <h2 id="ov-title" class="section-title">{{ t('overrides.title') }}</h2>
+  <p class="mt-2 text-sm text-muted">{{ t('overrides.explain') }}</p>
+  {% if ov_error %}<div class="mt-3">{{ alert('error', t('error.' ~ ov_error)) }}</div>{% endif %}
+  {% if lookup.overrides %}
+    <ul class="mt-3 divide-y divide-line border-y border-line text-sm">
+      {% for r in lookup.overrides %}
+      <li class="flex items-center justify-between gap-3 py-2">
+        <span><span class="font-semibold">{{ t('volumes.volume', n=r.volume) }}</span>
+          <span class="ml-1 text-muted">· {{ t('overrides.range', first=r.first, last=r.last) }}</span></span>
+        <form method="post" action="/manga/{{ manga.id }}/volumes/manual/remove">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="q" value="{{ q }}">
+          <input type="hidden" name="volume" value="{{ r.volume }}">
+          <button class="btn btn-quiet btn-xs" aria-label="{{ t('overrides.remove_n', n=r.volume) }}">{{ t('overrides.remove') }}</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  <form method="post" action="/manga/{{ manga.id }}/volumes/manual" class="mt-4 flex flex-wrap items-end gap-3 text-sm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="q" value="{{ q }}">
+    <label class="flex flex-col gap-1">{{ t('overrides.volume') }}
+      <input type="text" name="volume" required maxlength="20" inputmode="decimal" class="input w-20 px-2 py-1" value="{{ ov_input.volume or '' }}"></label>
+    <label class="flex flex-col gap-1">{{ t('overrides.first') }}
+      <input type="text" name="first" required maxlength="20" inputmode="decimal" class="input w-20 px-2 py-1" value="{{ ov_input.first or '' }}"></label>
+    <label class="flex flex-col gap-1">{{ t('overrides.last') }}
+      <input type="text" name="last" required maxlength="20" inputmode="decimal" class="input w-20 px-2 py-1" value="{{ ov_input.last or '' }}"></label>
+    <button class="btn btn-ghost btn-sm">{{ t('overrides.save') }}</button>
+  </form>
+  <p class="mt-2 text-xs text-muted">{{ t('overrides.help') }}</p>
 </section>
 
 <section class="card mt-10" aria-labelledby="md-title">

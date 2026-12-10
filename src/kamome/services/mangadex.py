@@ -1,34 +1,44 @@
-"""MangaDex lookups with a SQLite cache, and manga <-> MangaDex links."""
+"""MangaDex lookups with a SQLite cache, manga <-> MangaDex links, and the
+volumes the owner defines by hand on top of them."""
 
 from __future__ import annotations
 
 import dataclasses
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kamome.adapters.mangadex import MangaDexError, MangaDexGateway, MangaDexManga
-from kamome.db.models import MangaDexCache, MangaLink, utcnow
+from kamome.db.models import MangaDexCache, MangaLink, VolumeOverride, utcnow
 from kamome.domain.matching import best_similarity, fold_title, similarity
 from kamome.domain.volumes import (
     Aggregate,
+    SourceChapter,
     VolumeMap,
+    VolumeRange,
+    apply_overrides,
     build_volume_map,
     fill_volume_map,
     mapping_languages,
     merge_volume_maps,
+    parse_number,
+    range_problem,
+    source_number,
+    volume_item_number,
 )
 from kamome.logging_setup import get_logger
 from kamome.services.settings import SettingsService
 
 log = get_logger(__name__)
 SUGGESTION_THRESHOLD = 0.85  # above this, the best match is pre-selected
+MAX_OVERRIDES = 300  # manual volumes per manga
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +59,7 @@ class VolumeLookup:
     vmap: VolumeMap | None
     error: str | None = None
     stale: bool = False
+    overrides: tuple[VolumeRange, ...] = ()
 
 
 class MangaDexService:
@@ -165,8 +176,64 @@ class MangaDexService:
         await db.execute(delete(MangaLink).where(MangaLink.manga_id == manga_id))
         await db.commit()
 
+    # ------------------------------------------------------------ manual volumes
+    async def overrides(self, db: AsyncSession, manga_id: int) -> list[VolumeRange]:
+        rows = await db.scalars(select(VolumeOverride).where(VolumeOverride.manga_id == manga_id))
+        ranges = [_to_range(row) for row in rows]
+        return sorted((r for r in ranges if r is not None), key=lambda r: r.volume)
+
+    async def set_override(
+        self, db: AsyncSession, manga_id: int, volume: str, first: str, last: str
+    ) -> str | None:
+        """Save (or replace) a manual volume. Returns an error code, or None."""
+        numbers = [parse_number(v.replace(",", ".")) for v in (volume, first, last)]
+        vol, start, end = numbers
+        if vol is None or start is None or end is None or vol == 0:
+            return "overrides.invalid"
+        new = VolumeRange(vol, start, end)
+        existing = await self.overrides(db, manga_id)
+        if problem := range_problem(new, existing):
+            return f"overrides.{problem}"
+        if len(existing) >= MAX_OVERRIDES and all(r.volume != vol for r in existing):
+            return "overrides.too_many"
+        row = await db.get(VolumeOverride, (manga_id, str(vol)))
+        if row is None:
+            row = VolumeOverride(manga_id=manga_id, volume=str(vol))
+            db.add(row)
+        row.first_chapter, row.last_chapter = str(start), str(end)
+        await db.commit()
+        log.info("volumes.override_saved", manga_id=manga_id, volume=str(vol))
+        return None
+
+    async def remove_override(self, db: AsyncSession, manga_id: int, volume: str) -> None:
+        number = parse_number(volume)
+        if number is None:
+            return
+        await db.execute(
+            delete(VolumeOverride).where(
+                VolumeOverride.manga_id == manga_id, VolumeOverride.volume == str(number)
+            )
+        )
+        await db.commit()
+
+    # ------------------------------------------------------------ volume map
     async def volume_lookup(
-        self, db: AsyncSession, manga_id: int, source_lang: str | None = None
+        self,
+        db: AsyncSession,
+        manga_id: int,
+        source_lang: str | None = None,
+        chapters: Iterable[SourceChapter] = (),
+    ) -> VolumeLookup:
+        """MangaDex map, with the owner's manual volumes on top."""
+        ranges = tuple(await self.overrides(db, manga_id))
+        lookup = await self._mangadex_lookup(db, manga_id, source_lang)
+        if not ranges:
+            return lookup
+        vmap = apply_overrides(lookup.vmap, ranges, _source_numbers(chapters))
+        return replace(lookup, vmap=vmap, overrides=ranges)
+
+    async def _mangadex_lookup(
+        self, db: AsyncSession, manga_id: int, source_lang: str | None
     ) -> VolumeLookup:
         """Source language and English first (merged, they must agree), then the
         all-languages aggregate (majority vote) for the chapters they leave out."""
@@ -191,6 +258,24 @@ class MangaDexService:
         if maps and not vmap.reliable:
             vmap = VolumeMap({}, {}, reliable=False)
         return VolumeLookup(link=link, vmap=vmap, stale=any_stale)
+
+
+def _to_range(row: VolumeOverride) -> VolumeRange | None:
+    volume, first, last = (
+        parse_number(v) for v in (row.volume, row.first_chapter, row.last_chapter)
+    )
+    if volume is None or first is None or last is None:
+        return None
+    return VolumeRange(volume, first, last)
+
+
+def _source_numbers(chapters: Iterable[SourceChapter]) -> set[Decimal]:
+    """Chapter numbers the source offers (whole-volume items left out)."""
+    return {
+        n
+        for c in chapters
+        if volume_item_number(c.name) is None and (n := source_number(c.number)) is not None
+    }
 
 
 def _encode_aggregate(aggregate: Aggregate) -> dict[str, Any]:

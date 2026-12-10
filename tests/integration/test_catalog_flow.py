@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -200,3 +201,65 @@ def test_searches_and_opened_mangas_are_offered_again(owner_client: TestClient) 
     assert response.headers["location"] == "/"
     landing = owner_client.get("/search").text
     assert "Recent searches" not in landing and "Recently opened" not in landing
+
+
+def manual(client: TestClient, volume: str, first: str, last: str, q: str = "") -> Any:
+    return client.post(
+        "/manga/7/volumes/manual",
+        data={"volume": volume, "first": first, "last": last, "q": q, "csrf_token": csrf(client)},
+        follow_redirects=False,
+    )
+
+
+def test_manual_volume_places_loose_chapters(owner_client: TestClient) -> None:
+    link(owner_client)
+    page = owner_client.get("/manga/7").text
+    assert 'id="manual-volumes"' in page
+    assert page.count('<span class="badge badge-ok">') == 3  # chapter 10 is loose
+
+    response = manual(owner_client, "4", "10", "10", q="saga")
+    assert response.status_code == 303
+    assert response.headers["location"] == "/manga/7?q=saga#manual-volumes"
+    page = owner_client.get("/manga/7").text
+    assert page.count('<span class="badge badge-ok">') == 4  # volume 4 = chapter 10, complete
+    assert ("à la main" in page) or ("by hand" in page)
+    assert ("chapitres 10 à 10" in page) or ("chapters 10 to 10" in page)
+
+    owner_client.post(
+        "/manga/7/volumes/manual/remove", data={"volume": "4", "csrf_token": csrf(owner_client)}
+    )
+    page = owner_client.get("/manga/7").text
+    assert page.count('<span class="badge badge-ok">') == 3
+
+
+def test_manual_volume_errors_are_shown(owner_client: TestClient) -> None:
+    response = manual(owner_client, "2", "9", "3")
+    assert response.headers["location"] == (
+        "/manga/7?ov_error=overrides.order&ov_volume=2&ov_first=9&ov_last=3#manual-volumes"
+    )
+    page = owner_client.get(response.headers["location"]).text
+    assert ("inférieur ou égal" in page) or ("lower than or equal" in page)
+    # What was typed comes back, so only the wrong field needs fixing.
+    assert typed(page) == {"volume": "2", "first": "9", "last": "3"}
+    assert "<script>" not in owner_client.get("/manga/7", params={"ov_error": "<script>"}).text
+
+
+def typed(page: str) -> dict[str, str]:
+    """Values prefilled in the manual-volume form."""
+    form = page.split('action="/manga/7/volumes/manual"', 1)[1].split("</form>", 1)[0]
+    return dict(re.findall(r'name="(volume|first|last)"[^>]*value="([^"]*)"', form))
+
+
+def test_manual_volume_echo_is_numbers_only(owner_client: TestClient) -> None:
+    params = {"ov_error": "overrides.invalid", "ov_volume": '"><b>x', "ov_first": "4,5"}
+    page = owner_client.get("/manga/7", params=params).text
+    assert "<b>x" not in page
+    assert typed(page) == {"volume": "", "first": "4,5", "last": ""}
+    # Without an error, nothing is prefilled.
+    page = owner_client.get("/manga/7", params={"ov_volume": "12"}).text
+    assert typed(page) == {"volume": "", "first": "", "last": ""}
+
+
+def test_manual_volume_requires_owner(client: TestClient) -> None:
+    response = client.post("/manga/7/volumes/manual", data={"volume": "1"}, follow_redirects=False)
+    assert response.status_code in (303, 403)
