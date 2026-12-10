@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -233,10 +234,30 @@ def test_manual_volume_places_loose_chapters(owner_client: TestClient) -> None:
 
 def test_manual_volume_errors_are_shown(owner_client: TestClient) -> None:
     response = manual(owner_client, "2", "9", "3")
-    assert response.headers["location"] == "/manga/7?ov_error=overrides.order#manual-volumes"
-    page = owner_client.get("/manga/7", params={"ov_error": "overrides.order"}).text
+    assert response.headers["location"] == (
+        "/manga/7?ov_error=overrides.order&ov_volume=2&ov_first=9&ov_last=3#manual-volumes"
+    )
+    page = owner_client.get(response.headers["location"]).text
     assert ("inférieur ou égal" in page) or ("lower than or equal" in page)
+    # What was typed comes back, so only the wrong field needs fixing.
+    assert typed(page) == {"volume": "2", "first": "9", "last": "3"}
     assert "<script>" not in owner_client.get("/manga/7", params={"ov_error": "<script>"}).text
+
+
+def typed(page: str) -> dict[str, str]:
+    """Values prefilled in the manual-volume form."""
+    form = page.split('action="/manga/7/volumes/manual"', 1)[1].split("</form>", 1)[0]
+    return dict(re.findall(r'name="(volume|first|last)"[^>]*value="([^"]*)"', form))
+
+
+def test_manual_volume_echo_is_numbers_only(owner_client: TestClient) -> None:
+    params = {"ov_error": "overrides.invalid", "ov_volume": '"><b>x', "ov_first": "4,5"}
+    page = owner_client.get("/manga/7", params=params).text
+    assert "<b>x" not in page
+    assert typed(page) == {"volume": "", "first": "4,5", "last": ""}
+    # Without an error, nothing is prefilled.
+    page = owner_client.get("/manga/7", params={"ov_volume": "12"}).text
+    assert typed(page) == {"volume": "", "first": "", "last": ""}
 
 
 def test_manual_volume_requires_owner(client: TestClient) -> None:

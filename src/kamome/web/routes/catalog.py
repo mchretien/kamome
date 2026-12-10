@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -23,6 +23,7 @@ log = get_logger(__name__)
 
 SOURCE_ID = re.compile(r"-?\d{1,20}")
 QUERY_MAX = 300
+OVERRIDE_FIELD_MAX = 20  # volume / chapter numbers in the manual-volume form
 
 
 def manga_url(manga_id: int, q: str = "") -> str:
@@ -126,6 +127,9 @@ async def manga_page(
     md_error: str = Query("", max_length=60),
     sub_error: str = Query("", max_length=60),
     ov_error: str = Query("", max_length=60),
+    ov_volume: str = Query("", max_length=OVERRIDE_FIELD_MAX),
+    ov_first: str = Query("", max_length=OVERRIDE_FIELD_MAX),
+    ov_last: str = Query("", max_length=OVERRIDE_FIELD_MAX),
 ) -> HTMLResponse:
     try:
         loaded = await container.catalog.load_manga(manga_id)
@@ -141,6 +145,7 @@ async def manga_page(
     volumes = group_by_volume(loaded.manga.chapters, lookup.vmap)
     parsed = parse_query(q)
     selection = select(volumes, parsed) if parsed.kind else None
+    valid_ov_error = ov_error if re.fullmatch(r"overrides\.[a-z_]+", ov_error) else None
     return render(
         request,
         "manga.html",
@@ -157,7 +162,15 @@ async def manga_page(
             "md_error": md_error if re.fullmatch(r"mangadex\.[a-z_]+", md_error) else None,
             "subscription": await container.subscriptions.get(db, manga_id),
             "sub_error": sub_error if re.fullmatch(r"[a-z]+\.[a-z_]+", sub_error) else None,
-            "ov_error": ov_error if re.fullmatch(r"overrides\.[a-z_]+", ov_error) else None,
+            "ov_error": valid_ov_error,
+            # After an error, give the owner back what they typed.
+            "ov_input": {
+                "volume": _override_field(ov_volume),
+                "first": _override_field(ov_first),
+                "last": _override_field(ov_last),
+            }
+            if valid_ov_error
+            else {},
         },
     )
 
@@ -239,6 +252,13 @@ async def mangadex_refresh(
 MANUAL_ANCHOR = "#manual-volumes"
 
 
+def _override_field(raw: str) -> str:
+    """A value typed in the manual-volume form, echoed back only if it looks like
+    a number (digits, one decimal point or comma): nothing else reaches the page."""
+    value = raw.strip()
+    return value if re.fullmatch(r"[0-9]{1,10}(?:[.,][0-9]{1,8})?", value) else ""
+
+
 @router.post("/manga/{manga_id}/volumes/manual")
 async def manual_volume_save(
     request: Request, manga_id: int, container: ContainerDep, db: SessionDep, _auth: OwnerDep
@@ -246,12 +266,17 @@ async def manual_volume_save(
     """Define a volume by hand (same volume number: replaces the previous range)."""
     form = await request.form()
     q = str(form.get("q") or "")[:QUERY_MAX]
-    fields = [str(form.get(name) or "")[:20] for name in ("volume", "first", "last")]
+    names = ("volume", "first", "last")
+    fields = [str(form.get(name) or "")[:OVERRIDE_FIELD_MAX] for name in names]
     error = await container.mangadex.set_override(db, manga_id, *fields)
     target = manga_url(manga_id, q)
     if error:
+        # Keep what was typed so the owner only fixes the wrong field.
+        params = {"ov_error": error} | {
+            f"ov_{name}": value for name, value in zip(names, fields, strict=True) if value
+        }
         sep = "&" if "?" in target else "?"
-        target = f"{target}{sep}ov_error={quote(error)}"
+        target = f"{target}{sep}{urlencode(params)}"
     return RedirectResponse(target + MANUAL_ANCHOR, status_code=303)
 
 

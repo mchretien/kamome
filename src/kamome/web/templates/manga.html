@@ -179,11 +179,11 @@
   <form method="post" action="/manga/{{ manga.id }}/volumes/manual" class="mt-4 flex flex-wrap items-end gap-3 text-sm">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="q" value="{{ q }}">
     <label class="flex flex-col gap-1">{{ t('overrides.volume') }}
-      <input type="text" name="volume" required maxlength="20" inputmode="decimal" class="input w-20 px-2 py-1"></label>
+      <input type="text" name="volume" required maxlength="20" inputmode="decimal" class="input w-20 px-2 py-1" value="{{ ov_input.volume or '' }}"></label>
     <label class="flex flex-col gap-1">{{ t('overrides.first') }}
-      <input type="text" name="first" required maxlength="20" inputmode="decimal" class="input w-20 px-2 py-1"></label>
+      <input type="text" name="first" required maxlength="20" inputmode="decimal" class="input w-20 px-2 py-1" value="{{ ov_input.first or '' }}"></label>
     <label class="flex flex-col gap-1">{{ t('overrides.last') }}
-      <input type="text" name="last" required maxlength="20" inputmode="decimal" class="input w-20 px-2 py-1"></label>
+      <input type="text" name="last" required maxlength="20" inputmode="decimal" class="input w-20 px-2 py-1" value="{{ ov_input.last or '' }}"></label>
     <button class="btn btn-ghost btn-sm">{{ t('overrides.save') }}</button>
   </form>
   <p class="mt-2 text-xs text-muted">{{ t('overrides.help') }}</p>
