@@ -10,8 +10,8 @@ it, but guesses are unverifiable, non-deterministic and need an API key.
 
 ## Decision
 
-Use the public MangaDex API (`/manga/{id}/aggregate`), with a manga linked once
-by the owner (suggested by title similarity, confirmed by a click):
+Use the public MangaDex API (`/manga/{id}/aggregate`), with each manga linked
+to one MangaDex title, chosen by title similarity:
 
 - per-language aggregates (the source language, then English) are merged; a
   chapter placed in two different volumes is left out rather than guessed;
@@ -37,3 +37,9 @@ and is tested on synthetic aggregates.
   by hand on the manga page ("volume 39 = chapters 401-410", table
   `volume_overrides`). Those ranges win over MangaDex for that manga only and
   also work without a MangaDex link; nothing is ever guessed on their behalf.
+- Linking used to wait for the owner's click, yet the best suggestion was
+  almost always right, so freshly opened mangas showed everything as "Hors
+  tome". A manga is now linked on its own when the best match is clear (score
+  at least 0.85 and no tie with another title), flagged as automatic on the
+  page. The owner can confirm, change or remove it; once removed it is never
+  linked again on its own (table `mangadex_optouts`).

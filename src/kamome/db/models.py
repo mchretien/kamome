@@ -21,6 +21,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -172,7 +173,19 @@ class MangaLink(Base):
     mangadex_id: Mapped[str] = mapped_column(String(36))
     title: Mapped[str] = mapped_column(String(500), default="")
     chapter_numbers_reset: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Made by kamome from a clear best match, not confirmed by the owner yet.
+    automatic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     linked_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class MangaDexOptOut(Base):
+    """A manga whose MangaDex link the owner removed: never linked again on its
+    own (the owner can still pick a title by hand)."""
+
+    __tablename__ = "mangadex_optouts"
+
+    manga_id: Mapped[int] = mapped_column(Integer, primary_key=True)  # Suwayomi id
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class VolumeOverride(Base):

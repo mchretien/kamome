@@ -246,6 +246,10 @@ class SuwayomiClient:
                     raise
                 log.info("suwayomi.enqueue_unconfirmed", error=exc.code)
 
+    async def dequeue_downloads(self, chapter_ids: list[int]) -> None:
+        if chapter_ids:
+            await self.execute(q.DEQUEUE_DOWNLOADS, {"ids": chapter_ids})
+
     async def download_state(self, chapter_ids: list[int]) -> dict[int, ChapterDownload]:
         data = await self.execute(q.DOWNLOAD_STATE, {"ids": chapter_ids})
         queued = {int(item["chapter"]["id"]): item for item in data["downloadStatus"]["queue"]}

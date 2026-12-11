@@ -16,7 +16,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kamome.adapters.mangadex import MangaDexError, MangaDexGateway, MangaDexManga
-from kamome.db.models import MangaDexCache, MangaLink, VolumeOverride, utcnow
+from kamome.db.models import MangaDexCache, MangaDexOptOut, MangaLink, VolumeOverride, utcnow
 from kamome.domain.matching import best_similarity, fold_title, similarity
 from kamome.domain.volumes import (
     Aggregate,
@@ -49,6 +49,15 @@ class Suggestion:
     @property
     def strong(self) -> bool:
         return self.score >= SUGGESTION_THRESHOLD
+
+
+def clear_winner(ranked: list[Suggestion]) -> Suggestion | None:
+    """The best suggestion if it is strong and no other title scores as well."""
+    if not ranked or not ranked[0].strong:
+        return None
+    best = ranked[0]
+    tied = any(s.score == best.score and s.manga.id != best.manga.id for s in ranked[1:])
+    return None if tied else best
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,7 +167,9 @@ class MangaDexService:
     async def get_link(self, db: AsyncSession, manga_id: int) -> MangaLink | None:
         return await db.get(MangaLink, manga_id)
 
-    async def link(self, db: AsyncSession, manga_id: int, mangadex_id: str) -> MangaLink:
+    async def link(
+        self, db: AsyncSession, manga_id: int, mangadex_id: str, *, automatic: bool = False
+    ) -> MangaLink:
         manga = await self.gateway.get_manga(mangadex_id)
         row = await db.get(MangaLink, manga_id)
         if row is None:
@@ -167,13 +178,40 @@ class MangaDexService:
         row.mangadex_id = manga.id
         row.title = manga.title[:500]
         row.chapter_numbers_reset = manga.chapter_numbers_reset
+        row.automatic = automatic
         row.linked_at = self.clock()
+        await db.execute(delete(MangaDexOptOut).where(MangaDexOptOut.manga_id == manga_id))
         await db.commit()
-        log.info("mangadex.linked", manga_id=manga_id, numbers_reset=manga.chapter_numbers_reset)
+        log.info(
+            "mangadex.linked",
+            manga_id=manga_id,
+            automatic=automatic,
+            numbers_reset=manga.chapter_numbers_reset,
+        )
         return row
+
+    async def auto_link(self, db: AsyncSession, manga_id: int, title: str) -> MangaLink | None:
+        """Link a manga to its best MangaDex match when that match is clear
+        (almost always the right one), so its chapters are grouped into volumes
+        straight away. The owner can still change or remove it; once removed,
+        it is never linked again on its own. Best effort: None on any doubt."""
+        if await db.get(MangaLink, manga_id) is not None:
+            return None
+        if await db.get(MangaDexOptOut, manga_id) is not None:
+            return None
+        try:
+            best = clear_winner(await self.suggestions(db, title))
+            if best is None:
+                return None
+            return await self.link(db, manga_id, best.manga.id, automatic=True)
+        except MangaDexError as exc:
+            log.info("mangadex.auto_link_skipped", manga_id=manga_id, error=exc.code)
+            return None
 
     async def unlink(self, db: AsyncSession, manga_id: int) -> None:
         await db.execute(delete(MangaLink).where(MangaLink.manga_id == manga_id))
+        if await db.get(MangaDexOptOut, manga_id) is None:
+            db.add(MangaDexOptOut(manga_id=manga_id))
         await db.commit()
 
     # ------------------------------------------------------------ manual volumes

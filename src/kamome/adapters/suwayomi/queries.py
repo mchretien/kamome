@@ -182,6 +182,12 @@ mutation EnqueueDownloads($ids: [Int!]!) {
 }
 """
 
+DEQUEUE_DOWNLOADS = """
+mutation DequeueDownloads($ids: [Int!]!) {
+  dequeueChapterDownloads(input: {ids: $ids}) { downloadStatus { state } }
+}
+"""
+
 START_DOWNLOADER = """
 mutation StartDownloader {
   startDownloader(input: {}) { downloadStatus { state } }
@@ -213,6 +219,7 @@ ALL: dict[str, str] = {
     "GET_MANGA": GET_MANGA,
     "FETCH_MANGA": FETCH_MANGA,
     "ENQUEUE_DOWNLOADS": ENQUEUE_DOWNLOADS,
+    "DEQUEUE_DOWNLOADS": DEQUEUE_DOWNLOADS,
     "START_DOWNLOADER": START_DOWNLOADER,
     "DOWNLOAD_STATE": DOWNLOAD_STATE,
 }

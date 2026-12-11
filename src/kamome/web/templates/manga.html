@@ -196,6 +196,16 @@
     <p class="mt-2 text-sm">{{ t('mangadex.linked_to') }}
       <a class="inline-flex items-center gap-1 font-medium text-accent hover:underline" href="https://mangadex.org/title/{{ lookup.link.mangadex_id }}" target="_blank" rel="noopener noreferrer">{{ lookup.link.title or lookup.link.mangadex_id }}{{ icon('external', 'size-3.5') }}</a>
     </p>
+    {% if lookup.link.automatic %}
+      <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+        <p class="text-muted">{{ t('mangadex.auto_linked') }}</p>
+        <form method="post" action="/manga/{{ manga.id }}/mangadex">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="q" value="{{ q }}">
+          <input type="hidden" name="mangadex" value="{{ lookup.link.mangadex_id }}">
+          <button class="btn btn-ghost btn-xs">{{ t('mangadex.confirm') }}</button>
+        </form>
+      </div>
+    {% endif %}
     {% if lookup.link.chapter_numbers_reset %}<div class="mt-3">{{ alert('error', t('mangadex.numbers_reset')) }}</div>{% endif %}
     {% if lookup.error %}<div class="mt-3">{{ alert('error', t('error.' ~ lookup.error)) }}</div>{% endif %}
     {% if lookup.stale %}<p class="mt-2 text-xs text-warn">{{ t('mangadex.stale') }}</p>{% endif %}

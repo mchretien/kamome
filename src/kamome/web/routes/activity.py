@@ -99,10 +99,15 @@ async def activity_clear(
 async def job_cancel(
     request: Request, job_id: int, container: ContainerDep, db: SessionDep, _auth: OwnerDep
 ) -> RedirectResponse:
-    """A waiting job is cancelled at once; a running one is stopped (it shows
-    as cancelled a moment later)."""
-    if not await container.jobs.cancel(db, job_id):
-        container.pipeline.cancel(job_id)
+    """A waiting job is cancelled at once; a running one is stopped, and the
+    page waits a few seconds for it so it already shows as cancelled. Either
+    way its chapters leave Suwayomi's download queue."""
+    if await container.jobs.cancel(db, job_id):
+        await container.pipeline.release_downloads(job_id)
+    elif container.pipeline.cancel(job_id):
+        await container.pipeline.wait_stopped(job_id)
+    elif await container.jobs.abandon(db, job_id):
+        await container.pipeline.release_downloads(job_id)
     form = await request.form()
     return RedirectResponse(safe_next(str(form.get("next") or "/activity")), status_code=303)
 

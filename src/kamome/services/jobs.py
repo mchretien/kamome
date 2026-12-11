@@ -170,6 +170,18 @@ class JobQueue:
         await db.commit()
         return True
 
+    async def abandon(self, db: AsyncSession, job_id: int) -> bool:
+        """Cancel a job shown as running that the worker is not processing (left
+        behind by an error): without this it would spin as 'running' forever."""
+        job = await db.get(Job, job_id)
+        if job is None or job.status != "running":
+            return False
+        job.status, job.updated_at, job.finished_at = "cancelled", self.clock(), self.clock()
+        await self.log(db, job, "job.cancelled")
+        await db.commit()
+        log.warning("job.abandoned", job_id=job_id)
+        return True
+
     async def delete(self, db: AsyncSession, job_ids: Sequence[int]) -> int:
         """Remove finished jobs from the history (active ones are kept; the
         library file a job produced stays in the library)."""
