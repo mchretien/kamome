@@ -79,6 +79,7 @@ class FakeSuwayomi:
     failing_downloads: set[int] = field(default_factory=set)
     stalled_downloads: set[int] = field(default_factory=set)
     enqueued: list[int] = field(default_factory=list)
+    dequeued: list[int] = field(default_factory=list)
     fetched: list[int] = field(default_factory=list)
     missing_cbz: set[int] = field(default_factory=set)
 
@@ -178,6 +179,12 @@ class FakeSuwayomi:
             self.enqueued.append(cid)
             if cid not in self.downloaded:
                 self.download_queue[cid] = ChapterDownload(cid, downloaded=False, state="QUEUED")
+
+    async def dequeue_downloads(self, chapter_ids: list[int]) -> None:
+        self._check()
+        for cid in chapter_ids:
+            self.dequeued.append(cid)
+            self.download_queue.pop(cid, None)
 
     async def download_state(self, chapter_ids: list[int]) -> dict[int, ChapterDownload]:
         """Each poll moves queued chapters forward: done, failed or stuck."""

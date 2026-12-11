@@ -139,6 +139,7 @@ async def manga_page(
         db, manga_id, loaded.manga.title, loaded.manga.thumbnail_url or ""
     )
     source_lang = loaded.manga.source.lang if loaded.manga.source else None
+    await container.mangadex.auto_link(db, manga_id, loaded.manga.title)
     lookup = await container.mangadex.volume_lookup(
         db, manga_id, source_lang, loaded.manga.chapters
     )

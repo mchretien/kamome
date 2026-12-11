@@ -284,3 +284,34 @@ async def test_manual_volumes_are_saved_validated_and_applied(
     await service.remove_override(db, 7, "4")
     await service.remove_override(db, 7, "not a number")
     assert [r.volume for r in await service.overrides(db, 7)] == [Decimal(5)]
+
+
+async def test_clear_best_match_is_linked_automatically(
+    service: MangaDexService, db: AsyncSession
+) -> None:
+    link = await service.auto_link(db, 7, "Sample Saga")
+    assert link is not None and link.mangadex_id == MD_ID and link.automatic
+    assert await service.auto_link(db, 7, "Sample Saga") is None  # already linked
+
+
+async def test_weak_match_is_not_linked(service: MangaDexService, db: AsyncSession) -> None:
+    assert await service.auto_link(db, 7, "Completely Different Title") is None
+    assert await service.get_link(db, 7) is None
+
+
+async def test_removed_link_is_never_made_again_on_its_own(
+    service: MangaDexService, db: AsyncSession
+) -> None:
+    await service.auto_link(db, 7, "Sample Saga")
+    await service.unlink(db, 7)
+    assert await service.auto_link(db, 7, "Sample Saga") is None
+    # Picking a title by hand still works, and is not flagged as automatic.
+    link = await service.link(db, 7, MD_ID)
+    assert not link.automatic
+
+
+async def test_auto_link_skips_when_mangadex_is_down(
+    service: MangaDexService, db: AsyncSession, gateway: FakeMangaDex
+) -> None:
+    gateway.down = True
+    assert await service.auto_link(db, 7, "Sample Saga") is None

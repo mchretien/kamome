@@ -324,6 +324,8 @@ def test_running_job_can_be_cancelled(fr_client: TestClient) -> None:
         follow_redirects=False,
     )
     assert response.headers["location"] == f"/activity/{job.id}"
+    # The cancel button waits for the job to stop: the next page says so.
+    assert jobs(fr_client)[0].status == "cancelled"
     running.result(timeout=5)
     [cancelled] = jobs(fr_client)
     assert cancelled.status == "cancelled" and cancelled.finished_at is not None
@@ -357,3 +359,19 @@ def test_finished_jobs_can_be_removed_from_the_history(fr_client: TestClient) ->
         return len((await db.scalars(select(JobLog).where(JobLog.job_id == done.id))).all())
 
     assert run_db(fr_client, logs) == 0
+
+
+def test_stuck_running_job_can_still_be_cancelled(owner_client: TestClient) -> None:
+    """A job left 'running' that the worker is not on would spin forever."""
+    prepare(owner_client, chapter="3")
+    [job] = jobs(owner_client)
+
+    async def mark_running(db: Any) -> None:
+        row = await db.get(Job, job.id)
+        row.status, row.step = "running", "download"
+        await db.commit()
+
+    run_db(owner_client, mark_running)
+    owner_client.post(f"/activity/{job.id}/cancel", data={"csrf_token": csrf(owner_client)})
+    assert jobs(owner_client)[0].status == "cancelled"
+    assert "every 2s" not in owner_client.get("/activity/jobs").text

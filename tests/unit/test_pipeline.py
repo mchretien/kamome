@@ -486,3 +486,35 @@ async def test_kindle_notice_can_be_turned_off(env: Env) -> None:
     await env.configure(**{"notify.kindle_sent": False})
     await env.run(await env.submit(Kind.CHAPTER, "4", (4,)))
     assert len(notifier.sent) == 1
+
+
+async def test_only_the_next_jobs_are_downloaded_ahead(env: Env) -> None:
+    first = await env.submit()
+    await env.submit(Kind.VOLUME, "2", (4, 5, 6))
+    await env.submit(Kind.VOLUME, "3", (7, 8))
+    await env.submit(Kind.VOLUME, "4", (9,))
+    await env.pipeline.prefetch(exclude=first)
+    # A big batch is not handed to Suwayomi at once: only the next two jobs.
+    assert env.suwayomi.enqueued == [4, 5, 6, 7, 8]
+
+
+async def test_cancelled_job_leaves_the_download_queue(env: Env) -> None:
+    first = await env.submit()
+    second = await env.submit(Kind.VOLUME, "2", (4, 5, 6))
+    third = await env.submit(Kind.VOLUME, "3", (6, 7))  # shares chapter 6
+    await env.pipeline.prefetch(exclude=first)
+    async with env.sessions() as db:
+        assert await env.queue.cancel(db, second)
+    await env.pipeline.release_downloads(second)
+    # Chapter 6 is still wanted by the third job: it stays queued.
+    assert sorted(env.suwayomi.dequeued) == [4, 5]
+    assert 6 in env.suwayomi.download_queue
+    assert (await env.job(third)).status == "queued"
+
+
+async def test_release_downloads_ignores_suwayomi_errors(env: Env) -> None:
+    job_id = await env.submit(Kind.VOLUME, "2", (4, 5))
+    await env.pipeline.prefetch()
+    env.suwayomi.down = True
+    await env.pipeline.release_downloads(job_id)  # best effort: no exception
+    assert env.suwayomi.dequeued == []

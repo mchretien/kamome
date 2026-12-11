@@ -42,6 +42,11 @@ log = get_logger(__name__)
 MAX_CHAPTER_BYTES = 1024 * 1024 * 1024
 MAX_DOWNLOAD_RETRIES = 2
 UNQUEUED_POLLS = 5  # polls before re-asking for a chapter missing from the queue
+# Waiting jobs whose chapters are handed to Suwayomi ahead of time. Kept small:
+# queueing a 50-volume batch at once made the running job wait behind all the
+# others, and cancelled volumes went on downloading.
+PREFETCH_AHEAD = 2
+CANCEL_WAIT = 5.0  # seconds the cancel button waits for the job to stop
 
 
 class Converter(Protocol):
@@ -128,18 +133,62 @@ class Pipeline:
         self._prefetched: set[int] = set()
         self.notifier = notifier
         self.dropbox = dropbox
+        self._current: int | None = None  # job the worker is on, from its first step
         self._running: tuple[int, asyncio.Task[None]] | None = None
         self._cancelled: set[int] = set()
+        self._stopped: dict[int, asyncio.Event] = {}
 
     def cancel(self, job_id: int) -> bool:
         """Stop the job being processed (KCC included); its workspace is
-        cleaned up and it ends as 'cancelled'. False if it is not running."""
-        if self._running is None or self._running[0] != job_id:
+        cleaned up and it ends as 'cancelled'. False if the worker is not on it.
+
+        Also works in the instant between the job being marked running and its
+        steps starting: they are then cancelled as soon as they start."""
+        if self._current != job_id:
             return False
         self._cancelled.add(job_id)
-        self._running[1].cancel()
+        if self._running is not None and self._running[0] == job_id:
+            self._running[1].cancel()
         log.info("job.cancel_requested", job_id=job_id)
         return True
+
+    async def wait_stopped(self, job_id: int) -> bool:
+        """Wait (a little) for a job being cancelled to actually stop, so the
+        page shown next already says 'cancelled'. False if it is still going."""
+        event = self._stopped.get(job_id)
+        if event is None:
+            return True
+        try:
+            async with asyncio.timeout(CANCEL_WAIT):
+                await event.wait()
+        except TimeoutError:
+            return False
+        return True
+
+    async def release_downloads(self, job_id: int) -> None:
+        """Take a cancelled job's chapters out of Suwayomi's download queue,
+        unless another waiting or running job needs them (best effort)."""
+        self._prefetched.discard(job_id)
+        async with self.sessions() as db:
+            job = await db.get(Job, job_id)
+            if job is None or job.kind == "send":
+                return
+            mine = set(JobSpec.of(job).chapter_ids)
+            others = await db.scalars(
+                select(Job).where(
+                    Job.status.in_(("queued", "running")), Job.id != job_id, Job.kind != "send"
+                )
+            )
+            needed = {cid for other in others for cid in JobSpec.of(other).chapter_ids}
+        ids = sorted(mine - needed)
+        if not ids:
+            return
+        try:
+            # Chapters no longer in Suwayomi's queue (already downloaded) are ignored.
+            await self.suwayomi.dequeue_downloads(ids)
+            log.info("pipeline.dequeued", job_id=job_id, chapters=len(ids))
+        except SuwayomiError as exc:
+            log.info("pipeline.dequeue_failed", job_id=job_id, error=exc.code)
 
     # ----------------------------------------------------------- bookkeeping
     async def _update(self, job_id: int, event: str | None = None, **changes: Any) -> None:
@@ -169,7 +218,8 @@ class Pipeline:
                     select(Job).where(Job.status == "queued", Job.kind != "send").order_by(Job.id)
                 )
             ).all()
-            wanted = [job for job in jobs if job.id != exclude and job.id not in self._prefetched]
+            upcoming = [job for job in jobs if job.id != exclude][:PREFETCH_AHEAD]
+            wanted = [job for job in upcoming if job.id not in self._prefetched]
             ids = [cid for job in wanted for cid in JobSpec.of(job).chapter_ids]
         if not ids:
             return
@@ -186,6 +236,17 @@ class Pipeline:
 
     # ----------------------------------------------------------------- entry
     async def process(self, job_id: int) -> None:
+        self._current = job_id
+        stopped = self._stopped.setdefault(job_id, asyncio.Event())
+        try:
+            await self._process(job_id)
+        finally:
+            self._current = None
+            self._cancelled.discard(job_id)
+            self._stopped.pop(job_id, None)
+            stopped.set()
+
+    async def _process(self, job_id: int) -> None:
         async with self.sessions() as db:
             job = await db.get(Job, job_id)
             if job is None or job.status != "queued":
@@ -200,6 +261,8 @@ class Pipeline:
         steps = self._send_existing(spec) if spec.kind == "send" else self._build(spec, workspace)
         task = asyncio.create_task(steps, name=f"kamome-job-{job_id}")
         self._running = (job_id, task)
+        if job_id in self._cancelled:  # cancelled while it was being marked running
+            task.cancel()
         try:
             await task
         except asyncio.CancelledError:
@@ -208,6 +271,7 @@ class Pipeline:
                 raise  # the app is stopping: the job resumes after the restart
             log.info("job.cancelled", job_id=job_id)
             await self._finish(job_id, "cancelled")
+            await self.release_downloads(job_id)
         except KNOWN_ERRORS as exc:
             log.warning("job.failed", job_id=job_id, error=exc.code)
             await self._finish(job_id, "failed", exc.code, exc.detail)
@@ -218,7 +282,6 @@ class Pipeline:
             await self._finish(job_id, "done")
         finally:
             self._running = None
-            self._cancelled.discard(job_id)
             await asyncio.to_thread(shutil.rmtree, workspace, True)
 
     async def _finish(self, job_id: int, status: str, error: str = "", detail: str = "") -> None:

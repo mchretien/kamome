@@ -67,6 +67,10 @@ class SuwayomiGateway(Protocol):
         """Queue chapters in Suwayomi's downloader and make sure it runs."""
         ...
 
+    async def dequeue_downloads(self, chapter_ids: list[int]) -> None:
+        """Take chapters out of Suwayomi's download queue (not yet downloaded)."""
+        ...
+
     async def download_state(self, chapter_ids: list[int]) -> dict[int, ChapterDownload]: ...
 
     async def fetch_cbz(self, chapter_id: int, destination: Path, max_bytes: int) -> int:

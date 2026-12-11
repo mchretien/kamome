@@ -76,12 +76,31 @@ def test_source_results_errors(owner_client: TestClient, suwayomi: FakeSuwayomi)
     assert 'data-results="0"' in partial.text
 
 
-def test_manga_page_without_link_is_flat(owner_client: TestClient) -> None:
+def test_manga_page_without_link_is_flat(owner_client: TestClient, mangadex: FakeMangaDex) -> None:
+    mangadex.titles.clear()  # no clear match: nothing is linked on its own
     page = owner_client.get("/manga/7")
     assert page.status_code == 200
     assert "Sample Saga" in page.text
     assert 'hx-get="/manga/7/mangadex/suggest?title=Sample%20Saga' in page.text
     assert "Extra: Omake" in page.text
+
+
+def test_clear_match_is_linked_on_first_visit(owner_client: TestClient) -> None:
+    page = owner_client.get("/manga/7").text
+    assert f"mangadex.org/title/{MD_ID}" in page
+    assert page.count('<span class="badge badge-ok">Complete</span>') == 3
+    assert ("Choisi automatiquement" in page) or ("Picked automatically" in page)
+    link(owner_client)  # "C'est celui-ci" confirms it: the notice goes away
+    page = owner_client.get("/manga/7").text
+    assert ("Choisi automatiquement" not in page) and ("Picked automatically" not in page)
+
+
+def test_removed_link_stays_removed(owner_client: TestClient) -> None:
+    owner_client.get("/manga/7")
+    owner_client.post("/manga/7/mangadex/remove", data={"csrf_token": csrf(owner_client)})
+    page = owner_client.get("/manga/7").text
+    assert 'hx-get="/manga/7/mangadex/suggest?title=Sample%20Saga' in page
+    assert f"mangadex.org/title/{MD_ID}" not in page
 
 
 def test_mangadex_suggestions_partial(owner_client: TestClient) -> None:
@@ -109,7 +128,10 @@ def test_query_preselects_volume(owner_client: TestClient) -> None:
     assert ("Tomes : 2" in page) or ("Volumes: 2" in page)
 
 
-def test_query_without_link_asks_for_mangadex(owner_client: TestClient) -> None:
+def test_query_without_link_asks_for_mangadex(
+    owner_client: TestClient, mangadex: FakeMangaDex
+) -> None:
+    mangadex.titles.clear()
     page = owner_client.get("/manga/7", params={"q": "sample saga t2"}).text
     assert 'id="request-title"' in page
     assert ("MangaDex" in page) and ("t2" in page)
