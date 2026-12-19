@@ -64,7 +64,8 @@ DEFINITIONS: dict[str, SettingDef] = {
         SettingDef("sources.flaresolverr_enabled", bool, False),
         SettingDef("mangadex.cache_hours", int, 24),
         SettingDef("downloads.timeout_minutes", int, 30),
-        SettingDef("library.retention_days", int, 0),
+        # A book nobody downloaded is deleted after this many hours.
+        SettingDef("library.keep_hours", int, 6),
         SettingDef("subscriptions.interval_minutes", int, 60),
         SettingDef("notify.kindle_sent", bool, True),
         SettingDef("chapters.preferred_lang", str, ""),  # "" = every language

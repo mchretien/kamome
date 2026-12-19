@@ -63,6 +63,7 @@ class MangaSummary:
     title: str
     thumbnail_url: str | None
     source_id: str
+    url: str = ""  # the manga's address inside its source
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +78,10 @@ class MangaDetail:
     initialized: bool
     source: Source | None
     chapters: tuple[SourceChapter, ...] = field(default_factory=tuple)
+    # Where the manga lives in its source: unlike ``id``, this survives the
+    # loss of Suwayomi's database.
+    source_id: str = ""
+    url: str = ""
 
 
 @dataclass(frozen=True, slots=True)

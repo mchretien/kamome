@@ -21,9 +21,11 @@ from kamome.services.jobs import JobQueue
 from kamome.services.kindle_mail import MailerFactory
 from kamome.services.library import LibraryService
 from kamome.services.mail import MailResolver, no_mail
+from kamome.services.manga_refs import MangaRefs
 from kamome.services.mangadex import MangaDexService
 from kamome.services.pipeline import Pipeline
 from kamome.services.ratelimit import RateLimiter
+from kamome.services.rebuild import RebuildService
 from kamome.services.settings import SettingsService
 from kamome.services.sources import SourcesService
 from kamome.services.subscriptions import SubscriptionService
@@ -51,6 +53,8 @@ class AppContainer:
     azw3: Azw3Converter
     pipeline: Pipeline
     subscriptions: SubscriptionService
+    refs: MangaRefs
+    rebuild: RebuildService
     limiter: RateLimiter = field(default_factory=RateLimiter)
     resolve_mail: MailResolver = no_mail
 

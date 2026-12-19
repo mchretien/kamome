@@ -33,6 +33,10 @@ class JobRequest:
     author: str = ""
     thumbnail_url: str = ""
     lang: str = "fr"
+    source_id: str = ""  # where the manga lives in its source (see MangaRefs)
+    manga_url: str = ""
+    force_email: bool = False  # deliver again, even if already delivered
+    download_only: bool = False  # for the browser: no e-mail, no Dropbox
 
 
 class JobQueue:
@@ -79,6 +83,10 @@ class JobQueue:
             chapter_ids=json.dumps(list(request.chapter_ids)),
             chapter_numbers=json.dumps(list(request.chapter_numbers)),
             dedupe_key=key,
+            source_id=request.source_id[:32],
+            manga_url=request.manga_url[:600],
+            force_email=request.force_email,
+            download_only=request.download_only,
             created_at=now,
             updated_at=now,
         )

@@ -33,9 +33,11 @@ from kamome.services.jobs import JobQueue
 from kamome.services.kindle_mail import MailerFactory, make_mail_resolver
 from kamome.services.library import LibraryService
 from kamome.services.mail import MailResolver
+from kamome.services.manga_refs import MangaRefs, backfill_later
 from kamome.services.mangadex import MangaDexService
 from kamome.services.notify import EmailNotifier, Notifier
 from kamome.services.pipeline import Converter, Pipeline
+from kamome.services.rebuild import RebuildService
 from kamome.services.settings import SettingsService
 from kamome.services.sources import SourcesService
 from kamome.services.subscriptions import SubscriptionService
@@ -70,6 +72,7 @@ from kamome.worker.scheduler import SubscriptionScheduler
 mimetypes.add_type("font/woff2", ".woff2")
 
 log = get_logger(__name__)
+REFS_BACKFILL_DELAY = 30.0  # let Suwayomi finish starting
 _KNOWN_ERRORS = frozenset({"csrf", "rate_limited", "auth_required"})
 
 
@@ -141,6 +144,7 @@ def create_app(  # noqa: PLR0915 - wiring only
             dropbox=dropbox_gateway,
         )
         mail_resolver = resolve_mail or make_mail_resolver(prefs, mailer_factory)
+        refs = MangaRefs(gateway)
         subscription_service = SubscriptionService(
             sessions,
             gateway,
@@ -148,6 +152,7 @@ def create_app(  # noqa: PLR0915 - wiring only
             prefs,
             owner_notifier,
             link=f"{settings.public_url}/subscriptions",
+            refs=refs,
         )
         container = AppContainer(
             settings=settings,
@@ -171,13 +176,19 @@ def create_app(  # noqa: PLR0915 - wiring only
             pipeline=pipeline,
             dropbox=dropbox_gateway,
             subscriptions=subscription_service,
+            refs=refs,
+            rebuild=RebuildService(gateway, jobs, refs),
         )
         app.state.container = container
         worker = Worker(sessions, jobs, pipeline, library_service, prefs)
         scheduler = SubscriptionScheduler(subscription_service)
+        refs_task: asyncio.Task[None] | None = None
         if start_worker:
             worker.start()
             scheduler.start()
+            refs_task = asyncio.create_task(
+                backfill_later(refs, sessions, REFS_BACKFILL_DELAY), name="kamome-manga-refs"
+            )
         sync_task = asyncio.create_task(_sync_suwayomi(container)) if sync_suwayomi else None
         async with container.sessions() as db:
             await container.auth.purge_expired(db)
@@ -191,6 +202,10 @@ def create_app(  # noqa: PLR0915 - wiring only
         finally:
             await scheduler.stop()
             await worker.stop()
+            if refs_task is not None:
+                refs_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await refs_task
             if sync_task is not None:
                 sync_task.cancel()
                 with suppress(asyncio.CancelledError):

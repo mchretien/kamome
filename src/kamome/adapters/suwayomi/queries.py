@@ -117,7 +117,7 @@ SEARCH_SOURCE = """
 mutation SearchSource($source: LongString!, $query: String!, $page: Int!) {
   fetchSourceManga(input: {source: $source, type: SEARCH, query: $query, page: $page}) {
     hasNextPage
-    mangas { id title thumbnailUrl sourceId }
+    mangas { id title thumbnailUrl sourceId url }
   }
 }
 """
@@ -132,6 +132,8 @@ fragment MangaFields on MangaType {
   status
   thumbnailUrl
   initialized
+  sourceId
+  url
   source { ...SourceFields }
 }
 """
@@ -194,6 +196,21 @@ mutation StartDownloader {
 }
 """
 
+# Removes the CBZ files of downloaded chapters (kamome keeps nothing on disk).
+DELETE_DOWNLOADED_CHAPTERS = """
+mutation DeleteDownloadedChapters($ids: [Int!]!) {
+  deleteDownloadedChapters(input: {ids: $ids}) { chapters { id } }
+}
+"""
+
+# A manga already in Suwayomi's database, found by its source and its URL
+# there (what stays true when Suwayomi's own ids change).
+FIND_MANGA = """
+query FindManga($source: LongString!, $url: String!) {
+  mangas(filter: {sourceId: {equalTo: $source}, url: {equalTo: $url}}) { nodes { id } }
+}
+"""
+
 DOWNLOAD_STATE = """
 query DownloadState($ids: [Int!]!) {
   chapters(filter: {id: {in: $ids}}) { nodes { id isDownloaded } }
@@ -221,5 +238,7 @@ ALL: dict[str, str] = {
     "ENQUEUE_DOWNLOADS": ENQUEUE_DOWNLOADS,
     "DEQUEUE_DOWNLOADS": DEQUEUE_DOWNLOADS,
     "START_DOWNLOADER": START_DOWNLOADER,
+    "DELETE_DOWNLOADED_CHAPTERS": DELETE_DOWNLOADED_CHAPTERS,
+    "FIND_MANGA": FIND_MANGA,
     "DOWNLOAD_STATE": DOWNLOAD_STATE,
 }

@@ -338,3 +338,22 @@ async def test_scheduler_runs_due_checks_and_wakes_up(env: Env) -> None:
         assert [j.number for j in await env.jobs()] == ["11"]
     finally:
         await scheduler.stop()
+
+
+async def test_a_subscription_follows_its_manga_to_a_new_suwayomi_id(env: Env) -> None:
+    sub = await env.subscribe()
+    assert (sub.source_id, sub.manga_url) == ("1001", "/manga/sample-saga")
+    # Suwayomi lost its database: the manga is back under id 42, ids renumbered.
+    saga = env.suwayomi.mangas.pop(7)
+    env.suwayomi.mangas[42] = replace(
+        saga,
+        id=42,
+        chapters=(*(replace(c, id=c.id + 500) for c in saga.chapters), chapter(513, 13.0)),
+    )
+    env.clock.now += timedelta(days=1)
+    await env.service.check(sub.id)
+    sub = await env.sub()
+    assert sub.manga_id == 42 and sub.failures == 0
+    [job] = await env.jobs()  # only chapter 13 is new: no flood of old chapters
+    assert (job.manga_id, job.number, job.chapter_ids) == (42, "13", "[513]")
+    assert job.manga_url == "/manga/sample-saga"

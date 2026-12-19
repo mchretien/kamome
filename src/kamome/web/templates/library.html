@@ -6,11 +6,12 @@
 <div class="flex flex-wrap items-end justify-between gap-2">
   <div>
     <h1 class="page-title">{{ t('library.title') }}</h1>
-    <p class="page-lead">{{ t('library.retention_days', n=retention_days) if retention_days > 0 else t('library.retention_keep') }}</p>
+    <p class="page-lead">{{ t('library.lead', n=keep_hours) }}</p>
   </div>
   {% if files %}<span class="text-sm text-muted tabular-nums">{{ t('library.count', n=files|length) }}</span>{% endif %}
 </div>
 {% if kindle_error %}<div class="mt-5">{{ alert('error', t('library.kindle_error', error=t('error.' ~ kindle_error))) }}</div>{% endif %}
+{% if rebuild_error %}<div class="mt-5">{{ alert('error', t('library.rebuild_error', error=t('error.' ~ rebuild_error))) }}</div>{% endif %}
 {% if reader == 'kobo' %}
   {% if not dropbox_ready %}<div class="mt-5">{{ alert('warn', t('library.dropbox_not_ready')) }}</div>{% endif %}
   {% if files %}<p class="mt-4 flex items-start gap-2 text-sm text-muted">{{ icon('info', 'mt-0.5 size-4') }}<span>{{ t('library.kobo_usb_help') }}</span></p>{% endif %}
@@ -30,6 +31,7 @@
 <ul class="rows rows-top mt-6 md:mt-0">
   {% for f in files %}
   {% set status = email_status.get(f.id) %}
+  {% set on_disk = f.id in available %}
   <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 md:grid {{ cols }}">
     <div class="flex min-w-0 flex-1 basis-full items-center gap-3 md:basis-auto">
       <div class="cover w-9">{% if f.thumbnail_url %}<img src="/img/suwayomi?path={{ f.thumbnail_url | urlencode }}" alt="" class="size-full object-cover" loading="lazy">{% endif %}</div>
@@ -38,12 +40,32 @@
         <p class="flex flex-wrap items-center gap-2 text-sm text-muted">{{ t('library.kind.' ~ f.kind, n=f.number) }}
           {% if status == 'sent' %}<span class="badge badge-ok">{{ icon('check', 'size-3') }}{{ t('library.on_dropbox') if reader == 'kobo' else t('library.emailed') }}</span>
           {% elif status == 'failed' %}<span class="badge badge-err">{{ t('library.email_failed') }}</span>{% endif %}
+          {% if not on_disk %}<span class="badge" title="{{ t('library.not_on_disk_help') }}">{{ t('library.not_on_disk') }}</span>{% endif %}
         </p>
       </div>
     </div>
     <div class="pl-12 text-xs text-muted tabular-nums md:pl-0 md:text-sm">{{ t('library.size', mb=f.size_bytes | mb) }}</div>
     <div class="text-xs text-muted tabular-nums md:text-sm">{{ f.created_at | when }}</div>
     <div class="ml-auto flex flex-wrap items-center justify-end gap-2 basis-full pl-12 md:basis-auto md:pl-0">
+      {% if not on_disk %}
+      {# The file is gone: both buttons build the book again from its source. #}
+      {% if (reader == 'kobo' and dropbox_ready) or (reader != 'kobo' and mail_ready and f.size_bytes <= limit) %}
+        <form method="post" action="/library/{{ f.id }}/rebuild">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="mode" value="send">
+          {% if reader == 'kobo' %}
+          <button class="btn btn-ghost btn-xs" title="{{ t('library.rebuild_help') }}">{{ icon('send', 'size-3.5') }}{{ t('library.resend_kobo') if status == 'sent' else t('library.send_kobo') }}</button>
+          {% else %}
+          <button class="btn btn-ghost btn-xs" title="{{ t('library.rebuild_help') }}">{{ icon('send', 'size-3.5') }}{{ t('library.resend') if status == 'sent' else t('library.send') }}</button>
+          {% endif %}
+        </form>
+      {% endif %}
+        <form method="post" action="/library/{{ f.id }}/rebuild">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="mode" value="download">
+          <button class="btn btn-primary btn-xs" title="{{ t('library.rebuild_download_help') }}">{{ icon('download', 'size-3.5') }}{{ t('library.download') }}</button>
+        </form>
+      {% else %}
       {% if reader == 'kobo' %}
         {% if dropbox_ready %}
         <form method="post" action="/library/{{ f.id }}/send">
@@ -77,6 +99,7 @@
           <button class="btn btn-danger btn-sm">{{ t('library.delete_confirm') }}</button>
         </form>
       </details>
+      {% endif %}
     </div>
   </li>
   {% endfor %}

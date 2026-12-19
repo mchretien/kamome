@@ -145,7 +145,7 @@ Un récapitulatif signale ce qui manque. Cliquez sur *Terminer* : vous arrivez s
 Dans *Réglages › Préférences* :
 
 - **Langue préférée des chapitres** : la recherche interroge d'abord les sources dans cette langue ; les autres restent disponibles d'un clic.
-- **Durée de conservation** des fichiers de la Bibliothèque (0 = indéfiniment).
+- **Délai avant effacement** d'un livre jamais téléchargé (6 heures par défaut, voir plus bas).
 - **Avis de livraison** par e-mail à chaque livre envoyé sur la liseuse.
 - **Apparence** : thème système, clair ou sombre (aussi accessible par le bouton lune/soleil en haut de page).
 
@@ -157,7 +157,7 @@ Dans *Abonnements* : la fréquence de vérification des nouveaux chapitres (tout
 2. **Ouvrez le manga** et vérifiez la correspondance MangaDex proposée : c'est elle qui permet de regrouper les chapitres en tomes. Confirmez-la une fois, kamome s'en souvient.
 3. **Cochez des tomes** (ou *Tous les tomes*), ou envoyez un chapitre isolé, puis *Préparer les tomes cochés*. Si un tome est incomplet, kamome vous demande s'il faut le préparer quand même ou attendre.
 4. **Suivez l'avancement** dans *Activité* : téléchargement, assemblage, conversion, livraison. Une tâche peut être annulée à tout moment, relancée si elle a échoué, et retirée de l'historique une fois terminée.
-5. **Retrouvez vos livres** dans la *Bibliothèque* : téléchargement, envoi ou renvoi vers la liseuse, suppression.
+5. **Retrouvez vos livres** dans la *Bibliothèque* : téléchargement, envoi ou renvoi vers la liseuse, effacement du fichier. kamome ne garde aucun fichier : un livre est effacé du serveur dès qu'il est livré, une demi-heure après son téléchargement, ou au bout de quelques heures au plus. La Bibliothèque garde l'historique, et *Télécharger* ou *Envoyer* sur un livre effacé le reconstruit depuis sa source (suivez-le dans *Activité*, et téléchargez-le de là).
 6. **Abonnez-vous** depuis la page d'un manga pour recevoir automatiquement chaque nouveau chapitre.
 
 ## Mettre les livres sur la liseuse
@@ -176,7 +176,7 @@ Le fichier Kindle (AZW3) est fabriqué la première fois que vous le télécharg
 - **Amazon** accepte jusqu'à **50 Mo par e-mail** (et 25 pièces jointes au plus).
 - **Votre messagerie** est en général plus stricte. Gmail plafonne les messages à 25 Mo, et une pièce jointe grossit d'environ un tiers une fois encodée dans l'e-mail. D'où la valeur par défaut de kamome : **24 Mo**.
 - Vous pouvez régler cette limite entre 1 et 50 Mo dans *Réglages › E-mail*. kamome vérifie aussi la taille annoncée par le serveur d'envoi.
-- Un tome complet dépasse souvent cette limite : il reste dans la Bibliothèque, pour un envoi plus tard ou une copie par câble USB.
+- Un tome complet dépasse souvent cette limite : il attend quelques heures dans la Bibliothèque, à télécharger pour une copie par câble USB ; ensuite, *Télécharger* le reconstruit.
 
 ## Installer kamome sur un serveur
 

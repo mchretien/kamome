@@ -6,7 +6,7 @@ import asyncio
 import itertools
 import zipfile
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -16,15 +16,28 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from kamome.adapters.crypto import SecretBox, load_or_create_key
+from kamome.adapters.suwayomi.models import MangaSummary
 from kamome.db.engine import create_engine, run_migrations, sessionmaker
-from kamome.db.models import Delivery, Job, JobLog, LibraryFile, utcnow
+from kamome.db.models import (
+    Delivery,
+    Job,
+    JobLog,
+    LibraryFile,
+    MangaLink,
+    Subscription,
+    SubscriptionChapter,
+    VolumeOverride,
+    utcnow,
+)
 from kamome.domain.delivery import Kind
 from kamome.services.jobs import JobQueue, JobRequest
 from kamome.services.library import LibraryService
+from kamome.services.manga_refs import MangaNotFoundError, MangaRefs
 from kamome.services.pipeline import Pipeline
+from kamome.services.rebuild import RebuildError, RebuildMode, RebuildService
 from kamome.services.settings import SettingsService
 from kamome.worker.runner import Worker
-from tests.fakes import FakeKcc, FakeMailer, FakeSuwayomi, seeded_suwayomi
+from tests.fakes import SAGA_URL, SOURCE, FakeKcc, FakeMailer, FakeSuwayomi, seeded_suwayomi
 
 MB = 1024 * 1024
 MAIL = {
@@ -175,11 +188,13 @@ async def test_chapter_is_built_stored_and_emailed(env: Env) -> None:
     assert not kcc_job.source.exists()  # the work dir is cleaned after the job
     files = await env.files()
     assert [f.title for f in files] == ["Sample Saga - Chapitre 3"]
+    assert files[0].rel_path == "Sample Saga/Sample Saga - Chapitre 3.epub"
+    # Delivered: nothing stays on disk, neither the EPUB nor Suwayomi's CBZ.
     path = env.library.path_of(files[0])
-    assert path is not None and path.is_file()
-    assert path.relative_to(env.root / "library").as_posix() == (
-        "Sample Saga/Sample Saga - Chapitre 3.epub"
-    )
+    assert path is not None and not path.exists()
+    assert files[0].file_purged_at is not None
+    assert files[0].chapter_numbers == '["3"]' and files[0].author == "A. Author"
+    assert env.suwayomi.deleted == [3] and env.suwayomi.dequeued == []
     message = env.mailer.sent[0]
     assert message["To"] == "reader@kindle.com"
     attachment = next(message.iter_attachments())
@@ -189,7 +204,13 @@ async def test_chapter_is_built_stored_and_emailed(env: Env) -> None:
     assert rows["chapter:3:library"].status == "sent"
     assert not (env.root / "work" / f"job-{job.id}").exists()
     events = await env.events(job.id)
-    for event in ("job.download_enqueued", "job.fetched", "job.converted", "job.email_sent"):
+    for event in (
+        "job.download_enqueued",
+        "job.fetched",
+        "job.converted",
+        "job.email_sent",
+        "job.file_dropped",
+    ):
         assert event in events
 
 
@@ -310,14 +331,14 @@ async def test_send_job_from_library(env: Env) -> None:
         send = await env.queue.submit_send(db, file, force=False)
     assert (await env.run(send.id)).status == "done"
     assert len(env.mailer.sent) == 1
+    [file] = await env.files()
+    assert file.file_purged_at is not None  # sent: the file left the disk
     async with env.sessions() as db:
-        again = await env.queue.submit_send(db, file, force=False)
-    await env.run(again.id)
-    assert len(env.mailer.sent) == 1  # already sent: skipped
-    async with env.sessions() as db:
-        forced = await env.queue.submit_send(db, file, force=True)
-    await env.run(forced.id)
-    assert len(env.mailer.sent) == 2  # explicit resend
+        again = await env.queue.submit_send(db, file, force=True)
+    # Without its file a send job cannot work: the Library builds it again instead.
+    job = await env.run(again.id)
+    assert (job.status, job.error) == ("failed", "library.file_missing")
+    assert len(env.mailer.sent) == 1
 
 
 async def test_send_job_needs_mail_settings(env: Env) -> None:
@@ -340,32 +361,53 @@ async def test_unexpected_errors_fail_the_job(env: Env) -> None:
 
 
 # ----------------------------------------------------------------- library
-async def test_delete_removes_file_and_library_ledger(env: Env) -> None:
-    await env.configure(**MAIL)
-    job = await env.run(await env.submit())
+async def test_delete_removes_the_file_but_keeps_the_history(env: Env) -> None:
+    job = await env.run(await env.submit())  # no mail settings: the file waits
     file = (await env.files())[0]
     path = env.library.path_of(file)
-    assert path is not None
+    assert path is not None and path.is_file()
     async with env.sessions() as db:
         assert await env.library.delete(db, file.id)
-        assert not await env.library.delete(db, file.id)
+        assert await env.library.delete(db, file.id)  # already gone: still fine
+        assert not await env.library.delete(db, 999)
     assert not path.exists() and not path.parent.exists()
+    [kept] = await env.files()
+    assert kept.id == file.id and kept.file_purged_at is not None
+    assert not env.library.available(kept)
     rows = await env.deliveries()
-    assert "chapter:3:library" not in rows
-    assert rows["chapter:3:email"].status == "sent"  # still remembered: no re-send
-    assert (await env.job(job.id)).file_id is None
+    assert rows["chapter:3:library"].status == "sent"  # the ledger stays too
+    assert (await env.job(job.id)).file_id == file.id
 
 
-async def test_retention_purge(env: Env) -> None:
-    await env.run(await env.submit())
+async def test_purge_keeps_the_history(env: Env) -> None:
+    """Files leave the disk (downloaded a while ago, or waiting too long);
+    their entries and deliveries stay."""
+    downloaded = await env.run(await env.submit())
+    waiting = await env.run(await env.submit(Kind.CHAPTER, "4", (4,)))
+    fresh = await env.run(await env.submit(Kind.CHAPTER, "5", (5,)))
+    vanished = await env.run(await env.submit(Kind.CHAPTER, "6", (6,)))
     async with env.sessions() as db:
-        assert await env.library.purge(db, 0) == 0  # 0 = keep forever
-        assert await env.library.purge(db, 3) == 0
-        file = (await env.library.files(db))[0]
-        file.created_at = utcnow() - timedelta(days=4)
+        assert await env.library.purge(db, 6) == 0  # nothing due yet
+        by_id = {f.id: f for f in await env.library.files(db)}
+        now = utcnow()
+        await env.library.mark_downloaded(db, by_id[downloaded.file_id])
+        by_id[downloaded.file_id].downloaded_at = now - timedelta(minutes=31)
+        by_id[waiting.file_id].created_at = now - timedelta(hours=7)
+        await env.library.mark_downloaded(db, by_id[fresh.file_id])  # just now: grace
+        gone = env.library.path_of(by_id[vanished.file_id])
+        assert gone is not None
+        gone.unlink()  # deleted by hand: only marked as such
         await db.commit()
-        assert await env.library.purge(db, 3) == 1
-    assert await env.files() == []
+        assert await env.library.purge(db, 6) == 2
+    files = {f.id: f for f in await env.files()}
+    assert len(files) == 4  # every entry is still there
+    purged = {i for i, f in files.items() if f.file_purged_at is not None}
+    assert purged == {downloaded.file_id, waiting.file_id, vanished.file_id}
+    assert env.library.available(files[fresh.file_id])
+    for file_id in purged:
+        path = env.library.path_of(files[file_id])
+        assert path is not None and not path.exists()
+    assert len(await env.deliveries()) == 4  # one library ledger row per book
 
 
 def test_paths_cannot_escape_the_library(tmp_path: Path) -> None:
@@ -506,8 +548,9 @@ async def test_cancelled_job_leaves_the_download_queue(env: Env) -> None:
     async with env.sessions() as db:
         assert await env.queue.cancel(db, second)
     await env.pipeline.release_downloads(second)
-    # Chapter 6 is still wanted by the third job: it stays queued.
+    # Chapter 6 is still wanted by the third job: it stays queued, and on disk.
     assert sorted(env.suwayomi.dequeued) == [4, 5]
+    assert sorted(env.suwayomi.deleted) == [4, 5]
     assert 6 in env.suwayomi.download_queue
     assert (await env.job(third)).status == "queued"
 
@@ -518,3 +561,240 @@ async def test_release_downloads_ignores_suwayomi_errors(env: Env) -> None:
     env.suwayomi.down = True
     await env.pipeline.release_downloads(job_id)  # best effort: no exception
     assert env.suwayomi.dequeued == []
+
+
+# ------------------------------------------------- nothing stays on the disk
+async def test_suwayomi_cbz_are_deleted_once_a_job_ends(env: Env) -> None:
+    done = await env.run(await env.submit(Kind.VOLUME, "1", (1, 2, 3)))
+    assert done.status == "done"
+    assert env.suwayomi.deleted == [1, 2, 3] and env.suwayomi.dequeued == []
+    assert not env.suwayomi.downloaded & {1, 2, 3}
+
+    env.kcc.fail = True
+    failed = await env.run(await env.submit(Kind.CHAPTER, "4", (4,)))
+    assert failed.status == "failed"
+    assert env.suwayomi.deleted[-1:] == [4]  # a failed job leaves nothing either
+    assert env.suwayomi.dequeued == [4]
+
+
+async def test_cbz_needed_by_a_waiting_job_are_kept(env: Env) -> None:
+    first = await env.submit(Kind.CHAPTER, "6", (6,))
+    await env.submit(Kind.VOLUME, "2", (4, 5, 6))  # waits, and needs chapter 6
+    assert (await env.run(first)).status == "done"
+    assert env.suwayomi.deleted == []
+    assert 6 in env.suwayomi.downloaded
+
+
+async def test_a_failed_cbz_deletion_does_not_fail_the_job(env: Env) -> None:
+    env.suwayomi.delete_fails = True
+    job = await env.run(await env.submit())
+    assert job.status == "done" and env.suwayomi.deleted == []
+
+
+async def test_a_book_for_the_browser_is_neither_mailed_nor_dropped(env: Env) -> None:
+    await env.configure(**MAIL)
+    async with env.sessions() as db:
+        job, _ = await env.queue.submit(
+            db,
+            JobRequest(
+                kind=Kind.CHAPTER,
+                manga_id=7,
+                manga_title="Sample Saga",
+                number=Decimal(3),
+                chapter_ids=[3],
+                chapter_numbers=["3"],
+                download_only=True,
+            ),
+        )
+    done = await env.run(job.id)
+    assert done.status == "done" and env.mailer.sent == []
+    assert "job.ready_to_download" in await env.events(job.id)
+    [file] = await env.files()
+    assert env.library.available(file)  # kept until downloaded (or too old)
+
+
+# ----------------------------------------------- building a book again later
+def rebuilder(env: Env) -> RebuildService:
+    return RebuildService(env.suwayomi, env.queue, MangaRefs(env.suwayomi))
+
+
+def renumber_chapters(fake: FakeSuwayomi, manga_id: int = 7, offset: int = 100) -> None:
+    """The source refreshed: same chapters, new Suwayomi ids."""
+    manga = fake.mangas[manga_id]
+    fake.mangas[manga_id] = replace(
+        manga, chapters=tuple(replace(c, id=c.id + offset) for c in manga.chapters)
+    )
+
+
+async def test_an_entry_without_file_is_built_again_from_the_source(env: Env) -> None:
+    await env.configure(**MAIL)
+    first = await env.run(await env.submit())
+    assert len(env.mailer.sent) == 1
+    [file] = await env.files()
+    assert file.file_purged_at is not None
+    renumber_chapters(env.suwayomi)  # the stored chapter ids are stale now
+    async with env.sessions() as db:
+        await env.queue.delete(db, [first.id])  # even with the job history cleared
+        entry = await db.get(LibraryFile, file.id)
+        assert entry is not None
+        job = await rebuilder(env).rebuild(db, entry, RebuildMode.DOWNLOAD)
+        again = await rebuilder(env).rebuild(db, entry, RebuildMode.DOWNLOAD)
+    assert again.id == job.id  # the existing dedupe: one active job per book
+    assert (job.kind, job.number, job.lang, job.manga_id) == ("chapter", "3", "fr", 7)
+    assert job.chapter_ids == "[103]" and job.download_only and not job.force_email
+    assert env.suwayomi.refresh_calls == 2  # chapters found again from the source, each time
+
+    rebuilt = await env.run(job.id)
+    assert rebuilt.status == "done" and rebuilt.file_id == file.id
+    assert env.suwayomi.fetched[-1] == 103
+    assert len(env.mailer.sent) == 1  # for the browser: not mailed again
+    [entry] = await env.files()
+    assert entry.id == file.id and env.library.available(entry)
+
+
+async def test_send_again_rebuilds_and_delivers_even_if_already_sent(env: Env) -> None:
+    await env.configure(**MAIL)
+    await env.run(await env.submit(Kind.VOLUME, "1", (1, 2, 3)))  # volume: not mailed
+    [file] = await env.files()
+    async with env.sessions() as db:
+        await env.library.delete(db, file.id)
+        entry = await db.get(LibraryFile, file.id)
+        assert entry is not None
+        job = await rebuilder(env).rebuild(db, entry, RebuildMode.SEND)
+    assert job.force_email and job.chapter_numbers == '["1", "2", "3"]'
+    assert (await env.run(job.id)).status == "done"
+    assert len(env.mailer.sent) == 1  # an explicit send skips the automatic rules
+    async with env.sessions() as db:
+        entry = await db.get(LibraryFile, file.id)
+        assert entry is not None and entry.file_purged_at is not None
+        job = await rebuilder(env).rebuild(db, entry, RebuildMode.SEND)
+    assert (await env.run(job.id)).status == "done"
+    assert len(env.mailer.sent) == 2  # sent again on purpose
+
+
+async def test_rebuild_fails_cleanly_when_chapters_are_gone(env: Env) -> None:
+    await env.run(await env.submit())
+    [file] = await env.files()
+    manga = env.suwayomi.mangas[7]
+    env.suwayomi.mangas[7] = replace(manga, chapters=manga.chapters[3:])  # 1-3 gone
+    async with env.sessions() as db:
+        with pytest.raises(RebuildError) as error:
+            await rebuilder(env).rebuild(db, file, RebuildMode.DOWNLOAD)
+    assert error.value.code == "rebuild.chapters_gone"
+
+
+# ------------------------------------- finding a manga Suwayomi no longer knows
+async def seed_history(env: Env) -> LibraryFile:
+    """A delivered chapter, a subscription, a MangaDex link and a volume
+    override for manga 7, with its source and URL recorded."""
+    await env.configure(**MAIL)
+    async with env.sessions() as db:
+        job, _ = await env.queue.submit(
+            db,
+            JobRequest(
+                kind=Kind.CHAPTER,
+                manga_id=7,
+                manga_title="Sample Saga",
+                number=Decimal(3),
+                chapter_ids=[3],
+                chapter_numbers=["3"],
+                source_id=SOURCE.id,
+                manga_url=SAGA_URL,
+            ),
+        )
+        sub = Subscription(manga_id=7, manga_title="Sample Saga", lang="fr")
+        db.add(sub)
+        db.add(MangaLink(manga_id=7, mangadex_id="md", title="Sample Saga"))
+        db.add(VolumeOverride(manga_id=7, volume="9", first_chapter="80", last_chapter="88"))
+        await db.flush()
+        db.add(SubscriptionChapter(subscription_id=sub.id, key="3", number="3", state="queued"))
+        await db.commit()
+    assert (await env.run(job.id)).status == "done"
+    [file] = await env.files()
+    assert (file.source_id, file.manga_url) == (SOURCE.id, SAGA_URL)
+    return file
+
+
+def lose_suwayomi_database(fake: FakeSuwayomi, *, reuse_id: bool) -> None:
+    """Suwayomi starts again from an empty database: the manga comes back
+    under id 42 (once found), and id 7 is gone or now another manga."""
+    saga = fake.mangas.pop(7)
+    fake.mangas[42] = replace(
+        saga, id=42, chapters=tuple(replace(c, id=c.id + 500) for c in saga.chapters)
+    )
+    if reuse_id:
+        fake.mangas[7] = replace(saga, title="Other Story", url="/manga/other", chapters=())
+
+
+async def test_a_lost_manga_id_is_found_again_and_replaced_everywhere(env: Env) -> None:
+    file = await seed_history(env)
+    lose_suwayomi_database(env.suwayomi, reuse_id=False)
+    async with env.sessions() as db:
+        # A ledger row made under the new id must not beat the 'sent' one.
+        db.add(Delivery(manga_id=42, kind="chapter", number="3", channel="email"))
+        await db.commit()
+        assert await MangaRefs(env.suwayomi).resolve(db, 7) == 42
+    async with env.sessions() as db:
+        for table in (Job, LibraryFile, Delivery, Subscription, MangaLink, VolumeOverride):
+            ids = set((await db.scalars(select(table.manga_id))).all())
+            assert ids == {42}, table.__name__
+        email = await db.scalar(select(Delivery).where(Delivery.channel == "email"))
+        assert email is not None and email.status == "sent"
+        assert await db.scalar(select(func.count()).select_from(SubscriptionChapter)) == 1
+        entry = await db.get(LibraryFile, file.id)
+        assert entry is not None
+        job = await rebuilder(env).rebuild(db, entry, RebuildMode.DOWNLOAD)
+    assert job.manga_id == 42 and job.chapter_ids == "[503]"
+    assert (await env.run(job.id)).status == "done"
+
+
+async def test_a_reused_manga_id_is_detected_and_searched_in_the_source(env: Env) -> None:
+    file = await seed_history(env)
+    lose_suwayomi_database(env.suwayomi, reuse_id=True)
+
+    async def not_in_suwayomi(source_id: str, url: str) -> int | None:
+        return None  # only a search of the source finds it
+
+    env.suwayomi.find_manga = not_in_suwayomi  # type: ignore[method-assign]
+    env.suwayomi.catalog[SOURCE.id] = [
+        MangaSummary(id=7, title="Sample Saga 2", thumbnail_url=None, source_id=SOURCE.id),
+        MangaSummary(
+            id=42, title="Sample Saga", thumbnail_url=None, source_id=SOURCE.id, url=SAGA_URL
+        ),
+    ]
+    async with env.sessions() as db:
+        entry = await db.get(LibraryFile, file.id)
+        assert entry is not None
+        job = await rebuilder(env).rebuild(db, entry, RebuildMode.DOWNLOAD)
+    assert job.manga_id == 42
+    async with env.sessions() as db:
+        assert set((await db.scalars(select(LibraryFile.manga_id))).all()) == {42}
+
+
+async def test_a_manga_that_cannot_be_found_is_reported(env: Env) -> None:
+    file = await seed_history(env)
+    lose_suwayomi_database(env.suwayomi, reuse_id=False)
+    env.suwayomi.mangas.pop(42)
+    async with env.sessions() as db:
+        with pytest.raises(MangaNotFoundError):
+            await MangaRefs(env.suwayomi).resolve(db, 7)
+        with pytest.raises(RebuildError) as error:
+            await rebuilder(env).rebuild(db, file, RebuildMode.DOWNLOAD)
+    assert error.value.code == "manga.not_found"
+    async with env.sessions() as db:  # nothing moved
+        assert set((await db.scalars(select(LibraryFile.manga_id))).all()) == {7}
+
+
+async def test_sources_and_urls_are_filled_in_for_known_mangas(env: Env) -> None:
+    await env.run(await env.submit())  # made before kamome recorded them
+    async with env.sessions() as db:
+        db.add(Subscription(manga_id=99, manga_title="Gone", lang="fr"))
+        await db.commit()
+    assert await MangaRefs(env.suwayomi).backfill(env.sessions) == 1
+    async with env.sessions() as db:
+        job = (await db.scalars(select(Job))).one()
+        [file] = await env.library.files(db)
+        gone = (await db.scalars(select(Subscription))).one()
+    assert (job.source_id, job.manga_url) == (SOURCE.id, SAGA_URL)
+    assert (file.source_id, file.manga_url) == (SOURCE.id, SAGA_URL)
+    assert gone.source_id == ""  # unknown to Suwayomi: left alone

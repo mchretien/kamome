@@ -40,12 +40,12 @@
     <p class="mt-1 text-xs text-muted">{{ t('subs.interval_help', n=min_interval) }}</p>
   </div>
 
-  {% set r = values['library.retention_days'] %}
+  {% set r = values['library.keep_hours'] %}
   <div>
-    <label for="retention_days" class="label">{{ t('prefs.retention') }}{% if r.managed_by_env %}{{ env_badge(t) }}{% endif %}</label>
-    <input id="retention_days" name="retention_days" type="number" min="0" max="{{ max_retention }}" class="input w-40" value="{{ f.get('retention_days', r.value) }}" {% if r.managed_by_env %}disabled{% endif %}>
-    {% if errors.get('retention_days') %}<p class="mt-1 text-sm text-err">{{ t('error.' ~ errors['retention_days']) }}</p>{% endif %}
-    <p class="mt-1 text-xs text-muted">{{ t('prefs.retention_help') }}</p>
+    <label for="keep_hours" class="label">{{ t('prefs.keep_hours') }}{% if r.managed_by_env %}{{ env_badge(t) }}{% endif %}</label>
+    <input id="keep_hours" name="keep_hours" type="number" min="1" max="{{ max_keep_hours }}" class="input w-40" value="{{ f.get('keep_hours', r.value) }}" {% if r.managed_by_env %}disabled{% endif %}>
+    {% if errors.get('keep_hours') %}<p class="mt-1 text-sm text-err">{{ t('error.' ~ errors['keep_hours']) }}</p>{% endif %}
+    <p class="mt-1 text-xs text-muted">{{ t('prefs.keep_hours_help') }}</p>
   </div>
 
   {% set r = values['notify.kindle_sent'] %}

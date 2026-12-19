@@ -82,6 +82,8 @@ class FakeSuwayomi:
     dequeued: list[int] = field(default_factory=list)
     fetched: list[int] = field(default_factory=list)
     missing_cbz: set[int] = field(default_factory=set)
+    deleted: list[int] = field(default_factory=list)
+    delete_fails: bool = False
 
     def _check(self) -> None:
         if self.down:
@@ -186,6 +188,21 @@ class FakeSuwayomi:
             self.dequeued.append(cid)
             self.download_queue.pop(cid, None)
 
+    async def delete_downloaded(self, chapter_ids: list[int]) -> None:
+        self._check()
+        if self.delete_fails:
+            raise SuwayomiError("suwayomi.graphql_error", "cannot delete")
+        for cid in chapter_ids:
+            self.deleted.append(cid)
+            self.downloaded.discard(cid)
+
+    async def find_manga(self, source_id: str, url: str) -> int | None:
+        self._check()
+        return next(
+            (m.id for m in self.mangas.values() if (m.source_id, m.url) == (source_id, url)),
+            None,
+        )
+
     async def download_state(self, chapter_ids: list[int]) -> dict[int, ChapterDownload]:
         """Each poll moves queued chapters forward: done, failed or stuck."""
         self._check()
@@ -238,6 +255,9 @@ def chapter(cid: int, number: float, name: str = "", *, scanlator: str = "") -> 
     )
 
 
+SAGA_URL = "/manga/sample-saga"
+
+
 def seeded_suwayomi() -> FakeSuwayomi:
     """A fake with one source, one manga (12 chapters, one duplicate, one unnumbered)."""
     fake = FakeSuwayomi(sources=[LOCAL, SOURCE])
@@ -247,8 +267,11 @@ def seeded_suwayomi() -> FakeSuwayomi:
             title="Sample Saga",
             thumbnail_url="/api/v1/manga/7/thumbnail",
             source_id=SOURCE.id,
+            url=SAGA_URL,
         ),
-        MangaSummary(id=8, title="Other Story", thumbnail_url=None, source_id=SOURCE.id),
+        MangaSummary(
+            id=8, title="Other Story", thumbnail_url=None, source_id=SOURCE.id, url="/manga/other"
+        ),
     ]
     chapters = [chapter(i, float(i)) for i in range(1, 11)]
     chapters += [chapter(11, 4.0, scanlator="Team B"), chapter(12, -1.0, "Extra: Omake")]
@@ -263,6 +286,8 @@ def seeded_suwayomi() -> FakeSuwayomi:
         initialized=True,
         source=SOURCE,
         chapters=tuple(chapters),
+        source_id=SOURCE.id,
+        url=SAGA_URL,
     )
     return fake
 

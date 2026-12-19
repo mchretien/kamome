@@ -13,7 +13,7 @@ from tests.integration.test_catalog_flow import finish_onboarding
 
 
 def save(client: TestClient, **fields: Any) -> Any:
-    data = {"csrf_token": csrf(client), "interval": "60", "retention_days": "0", **fields}
+    data = {"csrf_token": csrf(client), "interval": "60", "keep_hours": "6", **fields}
     return client.post("/settings/preferences", data=data, follow_redirects=False)
 
 
@@ -30,18 +30,19 @@ def test_preferences_save_and_validate(owner_client: TestClient) -> None:
     page = owner_client.get("/settings/preferences")
     assert "Langue préférée des chapitres" in page.text and '<option value="fr"' in page.text
     response = save(
-        owner_client, preferred_lang="fr", interval="120", retention_days="30"
+        owner_client, preferred_lang="fr", interval="120", keep_hours="30"
     )  # notice box left unticked
     assert response.headers["location"] == "/settings/preferences?saved=1"
     assert setting(owner_client, "chapters.preferred_lang") == "fr"
     assert setting(owner_client, "subscriptions.interval_minutes") == 120
-    assert setting(owner_client, "library.retention_days") == 30
+    assert setting(owner_client, "library.keep_hours") == 30
     assert setting(owner_client, "notify.kindle_sent") is False
     save(owner_client, notify_kindle_sent="1", interval="120")
     assert setting(owner_client, "notify.kindle_sent") is True
-    bad = save(owner_client, preferred_lang="??", interval="1", retention_days="-3")
+    bad = save(owner_client, preferred_lang="??", interval="1", keep_hours="0")
     assert bad.status_code == 200
     assert "Code de langue invalide" in bad.text and "Entre 15 minutes et 7 jours" in bad.text
+    assert "Nombre d&#39;heures invalide" in bad.text
     assert setting(owner_client, "subscriptions.interval_minutes") == 120
     hub = owner_client.get("/settings")
     assert 'href="/settings/preferences"' in hub.text and "profil KPW6" in hub.text

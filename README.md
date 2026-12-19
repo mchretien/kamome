@@ -145,7 +145,7 @@ A recap points out anything missing. Click *Finish*: you land on the home page, 
 In *Settings › Preferences*:
 
 - **Preferred chapter language**: search queries sources in that language first; the others stay one click away.
-- **How long to keep** Library files (0 = forever).
+- **How long a book waits** for a download before it is removed (6 hours by default, see below).
 - **Delivery notices** by e-mail for every book sent to the e-reader.
 - **Appearance**: system, light or dark theme (also from the moon/sun button at the top of the page).
 
@@ -157,7 +157,7 @@ In *Subscriptions*: how often new chapters are checked (every 60 minutes by defa
 2. **Open the manga** and check the suggested MangaDex match: it is what groups chapters into volumes. Confirm it once and kamome remembers it.
 3. **Tick volumes** (or *All volumes*), or send a single chapter, then *Prepare ticked volumes*. If a volume is incomplete, kamome asks whether to prepare it anyway or wait.
 4. **Follow progress** in *Activity*: download, assembly, conversion, delivery. A job can be cancelled at any time, retried if it failed, and removed from the history once finished.
-5. **Find your books** in the *Library*: download, send or resend to the e-reader, delete.
+5. **Find your books** in the *Library*: download, send or resend to the e-reader, remove the file. kamome keeps no files: a book is removed from the server once delivered, half an hour after you download it, or after a few hours at most. The Library keeps the history, and *Download* or *Send* on a book whose file is gone builds it again from its source (follow it in *Activity*, and download it from there).
 6. **Subscribe** from a manga's page to receive every new chapter automatically.
 
 ## Getting books onto the e-reader
@@ -176,7 +176,7 @@ The Kindle file (AZW3) is built the first time you download it (a few seconds), 
 - **Amazon** accepts up to **50 MB per e-mail** (and at most 25 attachments).
 - **Your mail provider** is usually stricter. Gmail caps messages at 25 MB, and an attachment grows by about a third once encoded into the e-mail. Hence kamome's default: **24 MB**.
 - You can set this limit between 1 and 50 MB in *Settings › E-mail*. kamome also checks the size advertised by the mail server.
-- A full volume is often over the limit: it stays in the Library, to send later or copy over USB.
+- A full volume is often over the limit: it waits in the Library for a few hours, to download and copy over USB; after that, *Download* builds it again.
 
 ## Running kamome on a server
 

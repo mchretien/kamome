@@ -551,3 +551,32 @@ def select(manga: MangaVolumes, query: ParsedQuery) -> Selection:
     return Selection(
         volumes=volumes, chapters=tuple(sorted(set(chapters))), not_found=tuple(not_found)
     )
+
+
+def chapters_for_labels(
+    chapters: Iterable[SourceChapter], labels: Sequence[str]
+) -> list[int] | None:
+    """Suwayomi chapter ids for the chapters a job was made of, found again by
+    their label ("12", "10.5", or the item's name for a whole volume or an
+    unnumbered chapter), in the same order. None if one cannot be found.
+
+    Used to build a book again later: the ids stored back then may no longer
+    exist (refreshed chapter list, new Suwayomi database)."""
+    packaged, regular = split_volume_items(chapters)
+    by_label: dict[str, ChapterEntry] = {}
+    for entry in entries_from(regular):
+        if entry.number is not None:
+            by_label[str(entry.number)] = entry
+    named = [e for e in entries_from(regular) if e.number is None] + list(packaged.values())
+    for entry in named:
+        for variant in entry.variants:
+            by_label.setdefault(variant.name, entry)
+    ids: list[int] = []
+    for label in labels:
+        number = parse_number(label)
+        found = by_label.get(str(number)) if number is not None else None
+        found = found or by_label.get(label)
+        if found is None:
+            return None
+        ids.append(found.preferred.id)
+    return ids
