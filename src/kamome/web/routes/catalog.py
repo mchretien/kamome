@@ -13,6 +13,7 @@ from kamome.adapters.suwayomi.interface import SuwayomiError
 from kamome.domain.query import parse_query
 from kamome.domain.volumes import group_by_volume, select
 from kamome.logging_setup import get_logger
+from kamome.services.manga_refs import UNKNOWN_MANGA, MangaNotFoundError
 from kamome.web.deps import ContainerDep, SessionDep
 from kamome.web.routes.pages import safe_next
 from kamome.web.security import OwnerDep
@@ -116,7 +117,21 @@ async def search_source(
     return render(request, "partials/search_results.html", {"results": results, "links": links})
 
 
-@router.get("/manga/{manga_id}", response_class=HTMLResponse)
+async def _found_again(
+    container: ContainerDep, db: SessionDep, manga_id: int, error: SuwayomiError
+) -> int | None:
+    """The manga's new id when Suwayomi lost the old one (links from the
+    Library, the Activity or the subscriptions keep working)."""
+    if error.code != UNKNOWN_MANGA:
+        return None
+    try:
+        new_id = await container.refs.resolve(db, manga_id)
+    except (SuwayomiError, MangaNotFoundError):
+        return None
+    return new_id if new_id != manga_id else None
+
+
+@router.get("/manga/{manga_id}", response_class=HTMLResponse, response_model=None)
 async def manga_page(
     request: Request,
     manga_id: int,
@@ -130,10 +145,13 @@ async def manga_page(
     ov_volume: str = Query("", max_length=OVERRIDE_FIELD_MAX),
     ov_first: str = Query("", max_length=OVERRIDE_FIELD_MAX),
     ov_last: str = Query("", max_length=OVERRIDE_FIELD_MAX),
-) -> HTMLResponse:
+) -> Response:
     try:
         loaded = await container.catalog.load_manga(manga_id)
     except SuwayomiError as exc:
+        moved = await _found_again(container, db, manga_id, exc)
+        if moved is not None:
+            return RedirectResponse(manga_url(moved, q), status_code=303)
         return render(request, "manga.html", {"error": exc.code, "manga": None}, status_code=502)
     await container.history.record_manga(
         db, manga_id, loaded.manga.title, loaded.manga.thumbnail_url or ""

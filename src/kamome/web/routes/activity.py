@@ -8,7 +8,7 @@ import json
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from kamome.db.models import Job, JobLog
+from kamome.db.models import Job, JobLog, LibraryFile
 from kamome.services.jobs import ACTIVE
 from kamome.web.deps import ContainerDep, SessionDep
 from kamome.web.routes.library import reader_context
@@ -56,8 +56,11 @@ async def _job_context(container: ContainerDep, db: SessionDep, job_id: int) -> 
     if job is None:
         raise HTTPException(status_code=404)
     logs = await container.jobs.logs(db, job_id)
+    file = await db.get(LibraryFile, job.file_id) if job.file_id is not None else None
     return {
         "job": job,
+        # The file may already be gone (delivered, downloaded, or too old).
+        "file_available": file is not None and container.library.available(file),
         "logs": [(entry, log_params(entry)) for entry in logs],
         "polling": job.status in ACTIVE,
         **await reader_context(container, db),

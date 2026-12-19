@@ -122,6 +122,8 @@ MANGA_NODE = {
     "status": "ONGOING",
     "thumbnailUrl": "/api/v1/manga/7/thumbnail",
     "initialized": True,
+    "sourceId": "1001",
+    "url": "/manga/sample-saga",
     "source": SOURCE_NODE,
 }
 CHAPTER_NODE = {
@@ -156,6 +158,7 @@ async def test_search_source() -> None:
                                 "title": "Sample Saga",
                                 "thumbnailUrl": None,
                                 "sourceId": "1001",
+                                "url": "/manga/sample-saga",
                             }
                         ],
                     }
@@ -164,7 +167,7 @@ async def test_search_source() -> None:
         )
     )
     (manga,) = await client.search_source("1001", "saga")
-    assert manga.id == 7
+    assert manga.id == 7 and manga.url == "/manga/sample-saga"
     assert seen[0]["variables"] == {"source": "1001", "query": "saga", "page": 1}
 
 
@@ -178,6 +181,7 @@ async def test_get_manga_parses_chapters() -> None:
     manga = await client.get_manga(7)
     assert manga.author == ""
     assert manga.source is not None and manga.source.lang == "fr"
+    assert (manga.source_id, manga.url) == ("1001", "/manga/sample-saga")
     (chapter,) = manga.chapters
     assert chapter.number == 4.5 and chapter.upload_date == 1700000000000
 
@@ -196,7 +200,30 @@ async def test_refresh_manga_uses_fetch_manga_and_chapters() -> None:
     assert "fetchMangaAndChapters" in seen[0]["query"]
 
 
+async def test_find_manga_by_source_and_url() -> None:
+    replies = iter([[{"id": 42}], []])
+    client, seen = client_with(
+        lambda _b: httpx.Response(200, json={"data": {"mangas": {"nodes": next(replies)}}})
+    )
+    assert await client.find_manga("1001", "/manga/sample-saga") == 42
+    assert await client.find_manga("1001", "/manga/unknown") is None
+    assert seen[0]["variables"] == {"source": "1001", "url": "/manga/sample-saga"}
+
+
 # --------------------------------------------------------------- downloads
+async def test_delete_downloaded_chapters() -> None:
+    client, seen = client_with(
+        lambda _b: httpx.Response(
+            200, json={"data": {"deleteDownloadedChapters": {"chapters": [{"id": 3}]}}}
+        )
+    )
+    await client.delete_downloaded([3, 4])
+    await client.delete_downloaded([])  # nothing to delete: no call
+    assert len(seen) == 1
+    assert "deleteDownloadedChapters" in seen[0]["query"]
+    assert seen[0]["variables"] == {"ids": [3, 4]}
+
+
 async def test_enqueue_starts_the_downloader() -> None:
     client, seen = client_with(lambda _b: httpx.Response(200, json={"data": {}}))
     await client.enqueue_downloads([5, 6])

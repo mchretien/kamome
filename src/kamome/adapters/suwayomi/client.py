@@ -86,6 +86,8 @@ def _manga(data: dict[str, Any], chapters: list[dict[str, Any]]) -> MangaDetail:
         initialized=bool(data.get("initialized")),
         source=_source(source) if source else None,
         chapters=tuple(_chapter(c) for c in chapters),
+        source_id=str(data.get("sourceId") or (source or {}).get("id") or ""),
+        url=data.get("url") or "",
     )
 
 
@@ -213,6 +215,7 @@ class SuwayomiClient:
                 title=m["title"],
                 thumbnail_url=m.get("thumbnailUrl"),
                 source_id=str(m["sourceId"]),
+                url=m.get("url") or "",
             )
             for m in data["fetchSourceManga"]["mangas"]
         ]
@@ -249,6 +252,15 @@ class SuwayomiClient:
     async def dequeue_downloads(self, chapter_ids: list[int]) -> None:
         if chapter_ids:
             await self.execute(q.DEQUEUE_DOWNLOADS, {"ids": chapter_ids})
+
+    async def delete_downloaded(self, chapter_ids: list[int]) -> None:
+        if chapter_ids:
+            await self.execute(q.DELETE_DOWNLOADED_CHAPTERS, {"ids": chapter_ids})
+
+    async def find_manga(self, source_id: str, url: str) -> int | None:
+        data = await self.execute(q.FIND_MANGA, {"source": source_id, "url": url})
+        nodes = data["mangas"]["nodes"]
+        return int(nodes[0]["id"]) if nodes else None
 
     async def download_state(self, chapter_ids: list[int]) -> dict[int, ChapterDownload]:
         data = await self.execute(q.DOWNLOAD_STATE, {"ids": chapter_ids})

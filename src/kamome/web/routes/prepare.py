@@ -120,6 +120,8 @@ def _job(
         number=number,
         chapter_ids=[e.preferred.id for e in entries],
         chapter_numbers=[e.label for e in entries],
+        source_id=manga.source_id,
+        manga_url=manga.url,
     )
 
 

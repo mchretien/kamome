@@ -135,9 +135,48 @@ def test_full_flow_to_library(fr_client: TestClient) -> None:
     assert "Sample%20Saga%20-%20Chapitre%203.epub" in download.headers["content-disposition"]
     assert download.content.startswith(b"PK")
 
+    # Deleting removes the file only: the entry stays and can be built again.
     fr_client.post(f"/library/{job.file_id}/delete", data={"csrf_token": csrf(fr_client)})
     assert fr_client.get(f"/library/{job.file_id}/download").status_code == 404
-    assert "Chapitre 3" not in fr_client.get("/library").text
+    library = fr_client.get("/library").text
+    assert "Chapitre 3" in library and "plus sur le serveur" in library
+    assert f'action="/library/{job.file_id}/rebuild"' in library
+    assert f'href="/library/{job.file_id}/download"' not in library
+
+    rebuilt = fr_client.post(
+        f"/library/{job.file_id}/rebuild",
+        data={"csrf_token": csrf(fr_client), "mode": "download"},
+        follow_redirects=False,
+    )
+    again = jobs(fr_client)[-1]
+    assert rebuilt.headers["location"] == f"/activity/{again.id}"
+    assert again.id != job.id and again.download_only and again.number == "3"
+    run_all(fr_client)
+    detail = fr_client.get(f"/activity/{again.id}").text
+    assert "Prêt : le fichier est à télécharger ici" in detail
+    assert f"/library/{job.file_id}/download" in detail  # same history entry
+    assert fr_client.get(f"/library/{job.file_id}/download").status_code == 200
+
+
+def test_rebuild_errors_are_shown_in_the_library(
+    fr_client: TestClient, suwayomi: FakeSuwayomi
+) -> None:
+    prepare(fr_client, chapter="3")
+    run_all(fr_client)
+    [job] = jobs(fr_client)
+    fr_client.post(f"/library/{job.file_id}/delete", data={"csrf_token": csrf(fr_client)})
+    manga = suwayomi.mangas[7]
+    suwayomi.mangas[7] = replace(manga, chapters=manga.chapters[3:4])  # chapter 3 is gone
+    response = fr_client.post(
+        f"/library/{job.file_id}/rebuild",
+        data={"csrf_token": csrf(fr_client), "mode": "download"},
+        follow_redirects=True,
+    )
+    assert "la source ne propose plus tous ses chapitres" in response.text
+    bad = fr_client.post(
+        f"/library/{job.file_id}/rebuild", data={"csrf_token": csrf(fr_client), "mode": "x"}
+    )
+    assert bad.status_code == 400
 
 
 class FakeAzw3:

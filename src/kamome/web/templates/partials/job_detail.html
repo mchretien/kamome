@@ -34,7 +34,7 @@
           <button class="btn btn-ghost btn-sm">{{ icon('x', 'size-4') }}{{ t('activity.cancel') }}</button>
         </form>
       {% endif %}
-      {% if job.file_id %}
+      {% if job.file_id and file_available %}
         {% if reader == 'kobo' %}
           <a class="btn btn-primary btn-sm" href="/library/{{ job.file_id }}/download/kobo" download title="{{ t('library.download_kobo_help') }}">{{ icon('download', 'size-4') }}{{ t('library.download_kobo') }}</a>
           <a class="btn btn-ghost btn-sm" href="/library/{{ job.file_id }}/download" download title="{{ t('library.download_epub_help') }}">EPUB</a>
@@ -44,6 +44,8 @@
         {% else %}
           <a class="btn btn-ghost btn-sm" href="/library/{{ job.file_id }}/download">{{ t('library.download') }}</a>
         {% endif %}
+      {% elif job.file_id and job.status == 'done' %}
+        <a class="btn btn-ghost btn-sm" href="/library" title="{{ t('library.not_on_disk_help') }}">{{ t('job.file_gone') }}</a>
       {% endif %}
       {% if job.kind != 'send' %}<a class="btn btn-ghost btn-sm" href="/manga/{{ job.manga_id }}">{{ t('job.open_manga') }}</a>{% endif %}
       {% if job.status not in ('queued', 'running') %}

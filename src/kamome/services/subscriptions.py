@@ -34,6 +34,7 @@ from kamome.domain.subscriptions import (
 from kamome.domain.volumes import ChapterEntry
 from kamome.logging_setup import get_logger
 from kamome.services.jobs import JobQueue, JobRequest
+from kamome.services.manga_refs import MangaNotFoundError, MangaRefs
 from kamome.services.notify import Notifier
 from kamome.services.settings import SettingsService
 from kamome.web.i18n import coerce_lang, translate
@@ -80,6 +81,7 @@ class SubscriptionService:
         clock: Callable[[], datetime] = utcnow,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         pause: float = PAUSE_BETWEEN_MANGAS,
+        refs: MangaRefs | None = None,
     ) -> None:
         self.sessions = sessions
         self.suwayomi = suwayomi
@@ -90,6 +92,7 @@ class SubscriptionService:
         self.clock = clock
         self.sleep = sleep
         self.pause = pause
+        self.refs = refs or MangaRefs(suwayomi, clock)
         self.wakeup = asyncio.Event()
 
     # ------------------------------------------------------------- settings
@@ -126,6 +129,8 @@ class SubscriptionService:
             author=(manga.author or "")[:300],
             thumbnail_url=(manga.thumbnail_url or "")[:500],
             lang=coerce_lang(lang) or "fr",
+            source_id=manga.source_id[:32],
+            manga_url=manga.url[:600],
             status="active",
             created_at=now,
             last_checked_at=now,
@@ -264,7 +269,7 @@ class SubscriptionService:
             sub.last_checked_at = now
             sub.next_check_at = next_check(now, await self.interval(db))
             try:
-                manga = await self.suwayomi.refresh_manga(sub.manga_id)
+                manga = await self._refresh(db, sub)
             except SuwayomiError as exc:
                 alerts += self._check_failed(sub, exc.code)
                 await db.commit()
@@ -275,6 +280,26 @@ class SubscriptionService:
             alerts += await self._take_new(db, sub, manga)
             await db.commit()
             return alerts
+
+    async def _refresh(self, db: AsyncSession, sub: Subscription) -> MangaDetail:
+        """The manga, fresh from its source. If Suwayomi no longer knows its id
+        (lost database), it is found again from its source and URL first."""
+        old_id = sub.manga_id  # resolve() may move ``sub`` to the new id
+        try:
+            manga = await self.suwayomi.refresh_manga(old_id)
+        except SuwayomiError as exc:
+            try:
+                manga_id = await self.refs.resolve(db, old_id)
+            except MangaNotFoundError:
+                raise exc from None
+            if manga_id == old_id:
+                raise
+            await db.refresh(sub)
+            log.info("subscription.manga_found_again", manga_id=manga_id)
+            manga = await self.suwayomi.refresh_manga(manga_id)
+        if not sub.source_id and manga.source_id and manga.url:
+            sub.source_id, sub.manga_url = manga.source_id[:32], manga.url[:600]
+        return manga
 
     def _check_failed(self, sub: Subscription, code: str) -> list[Alert]:
         sub.failures += 1
@@ -392,6 +417,8 @@ class SubscriptionService:
                 number=entry.number,
                 chapter_ids=[entry.preferred.id],
                 chapter_numbers=[entry.label],
+                source_id=sub.source_id,
+                manga_url=sub.manga_url,
             ),
         )
         db.add(self._row(sub, self._key(entry), "queued", str(entry.number), job.id))

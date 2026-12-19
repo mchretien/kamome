@@ -71,6 +71,14 @@ class SuwayomiGateway(Protocol):
         """Take chapters out of Suwayomi's download queue (not yet downloaded)."""
         ...
 
+    async def delete_downloaded(self, chapter_ids: list[int]) -> None:
+        """Delete the CBZ files of downloaded chapters from Suwayomi's disk."""
+        ...
+
+    async def find_manga(self, source_id: str, url: str) -> int | None:
+        """Id of the manga Suwayomi knows at this source and URL, if any."""
+        ...
+
     async def download_state(self, chapter_ids: list[int]) -> dict[int, ChapterDownload]: ...
 
     async def fetch_cbz(self, chapter_id: int, destination: Path, max_bytes: int) -> int:

@@ -232,6 +232,10 @@ class Job(Base):
         ForeignKey("library_files.id", ondelete="SET NULL"), nullable=True
     )
     force_email: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Built for a download in the browser: no e-mail, no Dropbox.
+    download_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    source_id: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    manga_url: Mapped[str] = mapped_column(String(600), default="", server_default="")
     error: Mapped[str] = mapped_column(String(100), default="")
     error_detail: Mapped[str] = mapped_column(String(500), default="")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
@@ -255,7 +259,12 @@ class JobLog(Base):
 
 
 class LibraryFile(Base):
-    """An EPUB ready for download (and possibly already e-mailed)."""
+    """A book kamome built: the history entry stays, the EPUB does not.
+
+    The EPUB is deleted once delivered (or downloaded, or after a few hours);
+    ``file_purged_at`` then says it is no longer on disk. The entry keeps
+    everything needed to build the same book again from its source.
+    """
 
     __tablename__ = "library_files"
 
@@ -270,6 +279,13 @@ class LibraryFile(Base):
     rel_path: Mapped[str] = mapped_column(String(600))  # under the library dir
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    author: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    lang: Mapped[str] = mapped_column(String(8), default="fr", server_default="fr")
+    chapter_numbers: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
+    source_id: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    manga_url: Mapped[str] = mapped_column(String(600), default="", server_default="")
+    downloaded_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    file_purged_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class Delivery(Base):
@@ -313,6 +329,8 @@ class Subscription(Base):
     author: Mapped[str] = mapped_column(String(300), default="")
     thumbnail_url: Mapped[str] = mapped_column(String(500), default="")
     lang: Mapped[str] = mapped_column(String(8), default="fr")  # book titles, notices
+    source_id: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    manga_url: Mapped[str] = mapped_column(String(600), default="", server_default="")
     status: Mapped[str] = mapped_column(String(16), default="active")
     failures: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str] = mapped_column(String(100), default="")

@@ -150,10 +150,26 @@ def test_books_go_to_the_kobo_dropbox_folder(
     assert path == f"{KOBO_FOLDER}/Sample Saga - Chapitre 3.kepub.epub" and size == kcc.size
     assert "job.dropbox_sent" in logs(kobo_client, job.id)
 
+    # Delivered: the file leaves the server, the history entry stays.
+    assert "job.file_dropped" in logs(kobo_client, job.id)
     library = kobo_client.get("/library").text
     assert "dans Dropbox" in library and "Renvoyer sur la Kobo" in library
+    assert "plus sur le serveur" in library
+    assert f'action="/library/{job.file_id}/rebuild"' in library
+    assert "/download/kobo" not in library and "/download/kindle" not in library
+    assert kobo_client.get(f"/library/{job.file_id}/download/kobo").status_code == 404
+    detail = kobo_client.get(f"/activity/{job.id}").text
+    assert "/download/kobo" not in detail and "Fichier effacé du serveur" in detail
+
+
+def test_a_book_waiting_for_usb_can_be_downloaded(
+    kobo_client: TestClient, dropbox: FakeDropbox
+) -> None:
+    prepare(kobo_client, chapter="3")
+    run_all(kobo_client)
+    [job] = jobs(kobo_client)
+    library = kobo_client.get("/library").text
     assert f'href="/library/{job.file_id}/download/kobo"' in library
-    assert "/download/kindle" not in library
     usb = kobo_client.get(f"/library/{job.file_id}/download/kobo")
     assert usb.status_code == 200
     assert "Chapitre%203.kepub.epub" in usb.headers["content-disposition"]

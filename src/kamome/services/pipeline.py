@@ -3,6 +3,10 @@
 Every step can be resumed: chapters already downloaded are not requested
 again, a job that already produced its EPUB goes straight to delivery, and
 the deliveries ledger guarantees a book is never e-mailed twice by accident.
+
+Nothing stays on disk: once a job ends, its chapters' CBZ files are deleted
+from Suwayomi, and a delivered EPUB is deleted from the library (its history
+entry stays, so the book can be built again from its source).
 """
 
 from __future__ import annotations
@@ -81,6 +85,9 @@ class JobSpec:
     chapter_numbers: list[str]
     file_id: int | None
     force_email: bool
+    download_only: bool = False
+    source_id: str = ""
+    manga_url: str = ""
 
     @classmethod
     def of(cls, job: Job) -> JobSpec:
@@ -98,6 +105,9 @@ class JobSpec:
             chapter_numbers=[str(n) for n in json.loads(job.chapter_numbers or "[]")],
             file_id=job.file_id,
             force_email=job.force_email,
+            download_only=job.download_only,
+            source_id=job.source_id,
+            manga_url=job.manga_url,
         )
 
 
@@ -165,9 +175,11 @@ class Pipeline:
             return False
         return True
 
-    async def release_downloads(self, job_id: int) -> None:
-        """Take a cancelled job's chapters out of Suwayomi's download queue,
-        unless another waiting or running job needs them (best effort)."""
+    async def release_downloads(self, job_id: int, *, dequeue: bool = True) -> None:
+        """Take a finished job's chapters out of Suwayomi: out of its download
+        queue (``dequeue``, for a job that did not get them all) and off its
+        disk, unless another waiting or running job needs them. Best effort:
+        a failure is logged, never raised."""
         self._prefetched.discard(job_id)
         async with self.sessions() as db:
             job = await db.get(Job, job_id)
@@ -183,12 +195,20 @@ class Pipeline:
         ids = sorted(mine - needed)
         if not ids:
             return
+        if dequeue:
+            try:
+                # Chapters no longer in Suwayomi's queue (already downloaded) are ignored.
+                await self.suwayomi.dequeue_downloads(ids)
+                log.info("pipeline.dequeued", job_id=job_id, chapters=len(ids))
+            except SuwayomiError as exc:
+                log.info("pipeline.dequeue_failed", job_id=job_id, error=exc.code)
         try:
-            # Chapters no longer in Suwayomi's queue (already downloaded) are ignored.
-            await self.suwayomi.dequeue_downloads(ids)
-            log.info("pipeline.dequeued", job_id=job_id, chapters=len(ids))
+            await self.suwayomi.delete_downloaded(ids)
+            log.info("pipeline.chapters_deleted", job_id=job_id, chapters=len(ids))
         except SuwayomiError as exc:
-            log.info("pipeline.dequeue_failed", job_id=job_id, error=exc.code)
+            log.warning("pipeline.chapters_delete_failed", job_id=job_id, error=exc.code)
+        except Exception:
+            log.exception("pipeline.chapters_delete_crashed", job_id=job_id)
 
     # ----------------------------------------------------------- bookkeeping
     async def _update(self, job_id: int, event: str | None = None, **changes: Any) -> None:
@@ -275,11 +295,14 @@ class Pipeline:
         except KNOWN_ERRORS as exc:
             log.warning("job.failed", job_id=job_id, error=exc.code)
             await self._finish(job_id, "failed", exc.code, exc.detail)
+            await self.release_downloads(job_id)
         except Exception as exc:
             log.exception("job.crashed", job_id=job_id)
             await self._finish(job_id, "failed", "job.unexpected", type(exc).__name__)
+            await self.release_downloads(job_id)
         else:
             await self._finish(job_id, "done")
+            await self.release_downloads(job_id, dequeue=False)
         finally:
             self._running = None
             await asyncio.to_thread(shutil.rmtree, workspace, True)
@@ -309,16 +332,21 @@ class Pipeline:
             file = await self._store(spec, epub)
         else:
             await self._update(spec.id, "job.reuse_file", params={"file": file.filename})
-        await self._deliver(spec, file.id, automatic=True)
+        if spec.download_only:
+            # Built for the browser: the owner takes it from the Activity page.
+            await self._update(spec.id, "job.ready_to_download")
+            return
+        # An explicit resend skips the automatic rules (size limit aside).
+        await self._deliver(spec, file.id, automatic=not spec.force_email)
 
     async def _existing_file(self, spec: JobSpec) -> LibraryFile | None:
-        """A retried job whose EPUB is already in the library skips the build."""
+        """A retried job whose EPUB is still in the library skips the build;
+        once the file is gone, the book is built again from its source."""
         if spec.file_id is None:
             return None
         async with self.sessions() as db:
             file = await db.get(LibraryFile, spec.file_id)
-            path = self.library.path_of(file) if file is not None else None
-            return file if path is not None and path.is_file() else None
+            return file if file is not None and self.library.available(file) else None
 
     async def _download(self, spec: JobSpec) -> None:
         ids = spec.chapter_ids
@@ -439,6 +467,11 @@ class Pipeline:
                 kind=spec.kind,
                 number=spec.number,
                 title=spec.title,
+                author=spec.author,
+                lang=spec.lang,
+                chapter_numbers=spec.chapter_numbers,
+                source_id=spec.source_id,
+                manga_url=spec.manga_url,
             )
             row = await self._ledger(db, spec.manga_id, spec.kind, spec.number, Channel.LIBRARY)
             row.status, row.file_id, row.delivered_at = "sent", file.id, utcnow()
@@ -537,6 +570,7 @@ class Pipeline:
             raise
         await self._mark(ledger_id, "sent", "")
         await self._update(spec.id, "job.email_sent", params={"size": _mb(len(data))})
+        await self._drop_file(spec, file_id)
         await self._announce(spec, title, len(data))
 
     async def _deliver_kobo(self, spec: JobSpec, file_id: int, *, automatic: bool) -> None:
@@ -575,7 +609,15 @@ class Pipeline:
             raise
         await self._mark(ledger_id, "sent", "")
         await self._update(spec.id, "job.dropbox_sent", params={"size": _mb(size)})
+        await self._drop_file(spec, file_id)
         await self._announce(spec, title, size, kobo=True)
+
+    async def _drop_file(self, spec: JobSpec, file_id: int) -> None:
+        """Delivered: the EPUB has nothing left to do on this disk. Its history
+        entry stays, and the book can be built again from its source."""
+        async with self.sessions() as db:
+            await self.library.delete(db, file_id)
+        await self._update(spec.id, "job.file_dropped")
 
     async def _make_room(self, spec: JobSpec, token: str, size: int, *, keep: int) -> None:
         """A full Dropbox (2 GB on a free account) drops the oldest books

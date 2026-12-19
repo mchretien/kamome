@@ -16,7 +16,7 @@ from kamome.services.settings import SettingsService
 
 log = get_logger(__name__)
 IDLE_POLL = 5.0
-PURGE_EVERY = 3600.0
+PURGE_EVERY = 300.0  # files waiting for a download leave within minutes
 
 
 class Worker:
@@ -67,11 +67,11 @@ class Worker:
     async def run_once(self) -> bool:
         """Process the oldest queued job; returns False when the queue is empty."""
         self.queue.wakeup.clear()
+        await self._maybe_purge()  # also between jobs: a long queue must not keep files
         async with self.sessions() as db:
             job = await self.queue.next_queued(db)
             job_id = job.id if job is not None else None
         if job_id is None:
-            await self._maybe_purge()
             return False
         prefetch = asyncio.create_task(self.pipeline.prefetch(exclude=job_id))
         try:
@@ -85,6 +85,9 @@ class Worker:
         if now - self._last_purge < PURGE_EVERY:
             return
         self._last_purge = now
-        async with self.sessions() as db:
-            days = int(await self.prefs.get(db, "library.retention_days"))
-            await self.library.purge(db, days)
+        try:
+            async with self.sessions() as db:
+                hours = int(await self.prefs.get(db, "library.keep_hours"))
+                await self.library.purge(db, hours)
+        except Exception:
+            log.exception("library.purge_failed")

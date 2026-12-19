@@ -16,6 +16,7 @@ from kamome.domain.volumes import (
     apply_overrides,
     build_volume_map,
     canonical,
+    chapters_for_labels,
     group_by_volume,
     mangadex_language,
     mapping_languages,
@@ -393,3 +394,20 @@ def test_no_manual_range_keeps_the_map() -> None:
 )
 def test_range_problem(new: VolumeRange, problem: str | None) -> None:
     assert range_problem(new, [VolumeRange(D(4), D(12), D(14))]) == problem
+
+
+def test_chapters_are_found_again_by_their_labels() -> None:
+    chapters = [
+        SourceChapter(id=101, number=1.0, name="Chapter 1"),
+        SourceChapter(id=102, number=2.0, name="Chapter 2", scanlator="A", upload_date=1),
+        SourceChapter(id=103, number=2.0, name="Chapter 2", scanlator="B", upload_date=9),
+        SourceChapter(id=104, number=10.5, name="Chapter 10.5"),
+        SourceChapter(id=105, number=-1.0, name="Extra: Omake"),
+        SourceChapter(id=106, number=5.0, name="Tome 05"),
+    ]
+    # Same order as asked; the preferred variant among scanlators.
+    assert chapters_for_labels(chapters, ["2", "1"]) == [103, 101]
+    assert chapters_for_labels(chapters, ["10.50", "Extra: Omake"]) == [104, 105]
+    assert chapters_for_labels(chapters, ["Tome 05"]) == [106]  # a whole-volume item
+    assert chapters_for_labels(chapters, ["1", "3"]) is None  # chapter 3 is gone
+    assert chapters_for_labels(chapters, []) == []
