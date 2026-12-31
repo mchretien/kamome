@@ -102,6 +102,40 @@ class SourcesService:
                 await self.suwayomi.remove_extension_store(current)
         await self.prefs.clear(db, "sources.repo_url")
 
+    async def install_extension(self, pkg_name: str) -> Extension:
+        """Install, refreshing Suwayomi's catalogue once if it looks stale.
+
+        Suwayomi remembers each extension's APK URL, which dies when the
+        repository publishes a new release. That surfaces as a GraphQL error;
+        other failures (timeout, unreachable...) would not be cured by a refresh.
+        """
+        try:
+            return await self.suwayomi.install_extension(pkg_name)
+        except SuwayomiError as exc:
+            if exc.code != "suwayomi.graphql_error":
+                raise
+            log.info("sources.catalogue_refresh", pkg=pkg_name, error=exc.code)
+        try:
+            await self.suwayomi.fetch_extensions()
+        except SuwayomiError as exc:
+            log.warning("sources.catalogue_refresh_failed", pkg=pkg_name, error=exc.code)
+            raise SourcesError("sources.install_failed") from exc
+        try:
+            extension = await self.suwayomi.install_extension(pkg_name)
+        except SuwayomiError as exc:
+            log.warning("sources.install_retry_failed", pkg=pkg_name, error=exc.code)
+            raise SourcesError("sources.install_failed") from exc
+        log.info("sources.install_retry_succeeded", pkg=pkg_name)
+        return extension
+
+    async def find_extension(self, pkg_name: str) -> Extension | None:
+        """The extension as Suwayomi knows it; None if unknown or Suwayomi fails."""
+        try:
+            extensions = await self.suwayomi.list_extensions()
+        except SuwayomiError:
+            return None
+        return next((e for e in extensions if e.pkg_name == pkg_name), None)
+
     async def set_flaresolverr(self, db: AsyncSession, enabled: bool) -> None:
         await self.suwayomi.configure(
             flaresolverr=FlareSolverrState(enabled=enabled, url=self.flaresolverr_url)

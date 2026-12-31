@@ -177,6 +177,7 @@
   "error.sources.invalid_url": "URL invalide : elle doit commencer par http:// ou https://.",
   "error.sources.repo_rejected": "Suwayomi n'a pas pu lire ce dépôt. Vérifiez l'URL du fichier d'index.",
   "error.sources.bad_request": "Requête invalide.",
+  "error.sources.install_failed": "L'extension n'a pas pu être téléchargée, même après actualisation du catalogue. Réessayez plus tard.",
   "error.suwayomi.timeout": "Suwayomi met trop de temps à répondre. Réessayez.",
   "error.suwayomi.unreachable": "Suwayomi est injoignable. Il démarre peut-être encore : patientez une minute.",
   "error.suwayomi.http_error": "Suwayomi a renvoyé une erreur.",

@@ -84,6 +84,13 @@ class FakeSuwayomi:
     missing_cbz: set[int] = field(default_factory=set)
     deleted: list[int] = field(default_factory=list)
     delete_fails: bool = False
+    stale_extensions: set[str] = field(default_factory=set)  # old APK URL, fixed by a fetch
+    broken_extensions: set[str] = field(default_factory=set)  # APK missing even after a fetch
+    install_error: str | None = None
+    fetch_error: str | None = None
+    install_calls: list[str] = field(default_factory=list)
+    uninstall_calls: list[str] = field(default_factory=list)
+    fetch_calls: int = 0
 
     def _check(self) -> None:
         if self.down:
@@ -124,6 +131,10 @@ class FakeSuwayomi:
 
     async def fetch_extensions(self) -> list[Extension]:
         self._check()
+        self.fetch_calls += 1
+        if self.fetch_error:
+            raise SuwayomiError(self.fetch_error)
+        self.stale_extensions.clear()
         if self.stores and not self.extensions:
             for ext in (
                 make_extension("org.example.alpha", "Alpha Comics"),
@@ -139,6 +150,11 @@ class FakeSuwayomi:
 
     async def install_extension(self, pkg_name: str) -> Extension:
         self._check()
+        self.install_calls.append(pkg_name)
+        if self.install_error:
+            raise SuwayomiError(self.install_error)
+        if pkg_name in self.stale_extensions | self.broken_extensions:
+            raise SuwayomiError("suwayomi.graphql_error", "HTTP error 404")
         if pkg_name not in self.extensions:
             raise SuwayomiError("suwayomi.extension_not_found", pkg_name)
         self.extensions[pkg_name] = replace(self.extensions[pkg_name], installed=True)
@@ -146,6 +162,9 @@ class FakeSuwayomi:
 
     async def uninstall_extension(self, pkg_name: str) -> Extension:
         self._check()
+        self.uninstall_calls.append(pkg_name)
+        if pkg_name in self.broken_extensions:
+            raise SuwayomiError("suwayomi.graphql_error", "cannot uninstall")
         self.extensions[pkg_name] = replace(self.extensions[pkg_name], installed=False)
         return self.extensions[pkg_name]
 

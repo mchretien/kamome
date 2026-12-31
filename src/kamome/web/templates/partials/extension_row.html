@@ -1,5 +1,5 @@
 {% if ext %}
-<li id="ext-{{ ext.pkg_name | replace('.', '-') }}" class="flex items-center gap-3 py-3">
+<li id="ext-{{ ext.pkg_name | replace('.', '-') }}" class="flex flex-wrap items-center gap-3 py-3">
   <img src="/img/suwayomi?path={{ ext.icon_url | urlencode }}" alt="" width="36" height="36" loading="lazy"
        class="size-9 shrink-0 rounded-xs bg-sunken">
   <div class="min-w-0 flex-1">
@@ -19,6 +19,7 @@
     <button class="btn btn-primary btn-sm" hx-post="/onboarding/sources/extensions/{{ ext.pkg_name }}/install"
             hx-target="{{ target }}" hx-swap="outerHTML" hx-disabled-elt="this">{{ t('sources.install') }}</button>
   {% endif %}
+  {% if error %}<p class="basis-full text-sm text-err" role="alert">{{ t('error.' ~ error) }}</p>{% endif %}
 </li>
 {% else %}
 <li class="py-3 text-sm text-err">{{ t('error.' ~ (error or 'sources.bad_request')) }}</li>
