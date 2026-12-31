@@ -548,12 +548,14 @@ async def sources_extension_action(
         return render(request, "partials/extension_row.html", {"error": "sources.bad_request"})
     try:
         if action == "install":
-            extension = await container.suwayomi.install_extension(pkg_name)
+            extension = await container.sources.install_extension(pkg_name)
         else:
             extension = await container.suwayomi.uninstall_extension(pkg_name)
-    except SuwayomiError as exc:
-        log.warning("sources.extension_action_failed", action=action, error=exc.code)
-        return render(request, "partials/extension_row.html", {"error": exc.code, "ext": None})
+    except (SuwayomiError, SourcesError) as exc:
+        log.warning("sources.extension_action_failed", action=action, pkg=pkg_name, error=exc.code)
+        # Keep the row and its button, so the owner can try again.
+        known = await container.sources.find_extension(pkg_name)
+        return render(request, "partials/extension_row.html", {"error": exc.code, "ext": known})
     log.info("sources.extension_changed", action=action, pkg=pkg_name)
     return render(request, "partials/extension_row.html", {"ext": extension})
 

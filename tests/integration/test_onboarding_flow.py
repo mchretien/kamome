@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import io
 import zipfile
+from html import unescape
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from kamome.db.models import Setting
+from kamome.web.i18n import translate
 from tests.conftest import complete_setup, container, csrf, run_db
-from tests.fakes import REPO, FakeMailer, FakeSuwayomi
+from tests.fakes import REPO, FakeMailer, FakeSuwayomi, make_extension
 from tests.soft_authenticator import SoftAuthenticator
 
 SMTP_FORM = {
@@ -178,6 +180,63 @@ def test_sources_repo_and_extensions(owner_client: TestClient, suwayomi: FakeSuw
 
     post(owner_client, "/onboarding/sources/repo/remove")
     assert suwayomi.stores == []
+
+
+EXT = "/onboarding/sources/extensions/org.example.alpha"
+
+
+def test_install_recovers_from_a_stale_catalogue(
+    owner_client: TestClient, suwayomi: FakeSuwayomi
+) -> None:
+    pkg = "org.example.alpha"
+    suwayomi.extensions[pkg] = make_extension(pkg, "Alpha Comics")
+    suwayomi.stale_extensions.add(pkg)
+    row = post(owner_client, f"{EXT}/install").text
+    assert suwayomi.extensions[pkg].installed
+    assert f'hx-post="{EXT}/uninstall"' in row
+    assert 'role="alert"' not in row
+
+
+@pytest.mark.parametrize(
+    ("install_error", "message"),
+    [
+        (None, "error.sources.install_failed"),
+        ("suwayomi.timeout", "error.suwayomi.timeout"),
+    ],
+)
+def test_failed_install_keeps_the_row_and_its_button(
+    owner_client: TestClient, suwayomi: FakeSuwayomi, install_error: str | None, message: str
+) -> None:
+    pkg = "org.example.alpha"
+    suwayomi.extensions[pkg] = make_extension(pkg, "Alpha Comics")
+    suwayomi.broken_extensions.add(pkg)
+    suwayomi.install_error = install_error
+    response = post(owner_client, f"{EXT}/install")
+    assert response.status_code == 200
+    assert "Alpha Comics" in response.text
+    assert 'id="ext-org-example-alpha"' in response.text
+    assert f'hx-post="{EXT}/install"' in response.text
+    assert unescape(response.text).count(translate("en", message)) == 1
+
+
+def test_failed_uninstall_keeps_the_row_without_refreshing(
+    owner_client: TestClient, suwayomi: FakeSuwayomi
+) -> None:
+    pkg = "org.example.alpha"
+    suwayomi.extensions[pkg] = make_extension(pkg, "Alpha Comics", installed=True)
+    suwayomi.broken_extensions.add(pkg)
+    response = post(owner_client, f"{EXT}/uninstall")
+    assert f'hx-post="{EXT}/uninstall"' in response.text
+    assert translate("en", "error.suwayomi.graphql_error") in unescape(response.text)
+    assert suwayomi.uninstall_calls == [pkg]
+    assert suwayomi.fetch_calls == 0
+
+
+def test_failed_install_of_an_unknown_extension(owner_client: TestClient) -> None:
+    response = post(owner_client, f"{EXT}/install")
+    assert response.status_code == 200
+    assert "hx-post" not in response.text
+    assert translate("en", "error.suwayomi.extension_not_found") in unescape(response.text)
 
 
 def test_rejected_repo(owner_client: TestClient, suwayomi: FakeSuwayomi) -> None:
